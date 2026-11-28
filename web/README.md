@@ -19,3 +19,10 @@ The same-origin proxy exposes read-only readiness, sign-in, refresh, sign-out, p
 ## API recovery
 
 The browser checks readiness when session recovery needs it or when a user retries. It distinguishes process startup from a responding API with unhealthy dependencies and stops waiting after 90 seconds. It refreshes tracker data after an uncertain write and leaves resubmission to the user. The public landing page needs no upstream request when a visitor has no session.
+
+CI also opens Chrome against the production Next.js build and the same commit's
+FastAPI server. It creates two synthetic accounts, checks tracker ownership,
+renews an expired access session across a page reload and verifies sign-out.
+To repeat the check, start a disposable local API on 127.0.0.1:8000 with
+PostgreSQL and Redis, point a production web build on 127.0.0.1:3000 at that
+API, install Google Chrome, then run `npm run test:browser`.
