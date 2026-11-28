@@ -68,8 +68,8 @@ jobs:
           node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
           web_pid=$!
           trap 'kill "$web_pid" 2>/dev/null || true; docker rm -f browser-api > /dev/null' EXIT
-          curl --fail --silent --show-error --retry 25 --retry-delay 1 --retry-connrefused http://127.0.0.1:8000/health > /dev/null
-          curl --fail --silent --show-error --retry 25 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/ > /dev/null
+          curl --fail --silent --show-error --retry 40 --retry-delay 1 --retry-all-errors --retry-max-time 75 --max-time 5 http://127.0.0.1:8000/health > /dev/null
+          curl --fail --silent --show-error --retry 40 --retry-delay 1 --retry-all-errors --retry-max-time 75 --max-time 5 http://127.0.0.1:3000/ > /dev/null
           curl --fail --silent --show-error --max-time 90 http://127.0.0.1:8000/health/warm \
             | jq -e '.db.status == "ok" and .redis.status == "ok" and .vector == {backend:"qdrant",status:"ok",detail:null} and .semantic.status == "ok"' > /dev/null
           npm run test:browser
