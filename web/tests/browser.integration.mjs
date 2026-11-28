@@ -32,6 +32,9 @@ test("two accounts use the real API through the web proxy", { timeout: 180_000 }
   try {
     const context = await browser.newContext();
     const page = await context.newPage();
+    const check = await context.request.get(webOrigin + "/api/readiness");
+    assert.equal(check.status(), 200, "Web proxy reports dependency readiness");
+    assert.deepEqual(await check.json(), { status: "ready", semantic: "ok" });
     const owner = await newAccount();
     await signIn(page, owner);
     await page.getByRole("button", { name: "Add application" }).click();
