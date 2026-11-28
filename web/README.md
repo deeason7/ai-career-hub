@@ -10,7 +10,18 @@ Use `npm test`, `npm run typecheck`, and `npm run build` to check a change.
 
 ## Preview
 
-Set Vercel's root directory to `web/`. Configure a separate `CAREER_HUB_API_ORIGIN` for Preview and Production. Use an isolated API and synthetic data for preview writes. Set `CAREER_HUB_WEB_ORIGIN` to the exact browser origin for the production deployment. Hosted previews accept their Vercel deployment origin by default. Configure the exact preview origin when using a fixed preview alias.
+Set the Vercel root directory to `web/` and enable Vercel Authentication for
+Preview. Set `CAREER_HUB_API_ORIGIN=https://deeason-careerhub.hf.space` in the
+read-only Preview environment. The preview homepage links to `/api/readiness`,
+and the server blocks account and tracker routes. To exercise the full UI, set
+the Preview-only `CAREER_HUB_PREVIEW_API_ORIGIN` to a separate HTTPS FastAPI
+deployment with disposable data and credentials. The preview serves that API
+for both readiness and user requests. Keep `CAREER_HUB_API_ORIGIN` set to the
+production API origin so the proxy can reject it as a write-test target.
+
+In Production set `CAREER_HUB_API_ORIGIN` and the exact browser origin in
+`CAREER_HUB_WEB_ORIGIN`. Hosted previews use their Vercel deployment origin
+by default. Configure the exact preview origin when using a fixed alias.
 
 Before production, verify session rotation and revocation with the deployed API, account isolation, and per-client limits through the deployed proxy. The API currently keys some limits by source IP, and this frontend does not authoritatively establish client identity at that proxy boundary.
 

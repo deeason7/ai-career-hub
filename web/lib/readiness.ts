@@ -19,7 +19,7 @@ export function isJson(response: Response) {
   return response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json";
 }
 
-async function inspectApi(origin: string, send: typeof fetch): Promise<ApiReadiness> {
+async function inspectApi(origin: string, send: typeof fetch, requireQdrant: boolean): Promise<ApiReadiness> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const read = async (path: string) => {
     const response = await send(origin + path, {
@@ -44,6 +44,7 @@ async function inspectApi(origin: string, send: typeof fetch): Promise<ApiReadin
     if (warm?.api !== "ok" || ["db", "redis", "vector"].some((key) => signalStatus(warm[key]) !== "ok")) {
       return { status: "degraded" };
     }
+    if (requireQdrant && record(warm.vector)?.backend !== "qdrant") return { status: "degraded" };
     if (signalStatus(warm.semantic) === "ok") return { status: "ready", semantic: "ok" };
     if (!("semantic" in warm) && (await read("/"))?.version === "4.4.3") {
       return { status: "ready", semantic: "legacy-unverified" };
@@ -54,7 +55,7 @@ async function inspectApi(origin: string, send: typeof fetch): Promise<ApiReadin
   return { status: "degraded" };
 }
 
-export function createReadinessProbe(now = Date.now) {
+export function createReadinessProbe(now = Date.now, requireQdrant = false) {
   let recent: { origin: string; status: ApiReadiness; expires: number } | undefined;
   let pending: { origin: string; check: Promise<ApiReadiness> } | undefined;
 
@@ -63,7 +64,7 @@ export function createReadinessProbe(now = Date.now) {
       if (recent?.origin === origin && recent.expires > now()) return Promise.resolve(recent.status);
       if (pending?.origin === origin) return pending.check;
 
-      const check = inspectApi(origin, send).then((status) => {
+      const check = inspectApi(origin, send, requireQdrant).then((status) => {
         if (pending?.check === check) {
           pending = undefined;
           if (status.status === "ready") recent = { origin, status, expires: now() + READY_CACHE_MS };

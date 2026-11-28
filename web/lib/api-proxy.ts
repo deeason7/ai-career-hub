@@ -1,3 +1,4 @@
+import { readinessOnlyPreview } from "./preview.ts";
 import { createReadinessProbe, isJson } from "./readiness.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -7,7 +8,8 @@ const REFRESH_COOKIE = "careerhub_refresh";
 const REQUEST_TIMEOUT_MS = 12_000;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
-const readiness = createReadinessProbe();
+const localReadiness = createReadinessProbe();
+const hostedReadiness = createReadinessProbe(Date.now, true);
 const refreshRejections = new Set([
   "No refresh token provided.",
   "Invalid or expired refresh token. Please log in again.",
@@ -140,11 +142,19 @@ export async function handleApi(
     "cache-control": "private, no-store",
     "x-request-id": crypto.randomUUID(),
   });
+  const readiness = env.VERCEL ? hostedReadiness : localReadiness;
+  const readOnly = readinessOnlyPreview(env);
+  const configuredApi = env.VERCEL_ENV === "preview" && !readOnly
+    ? env.CAREER_HUB_PREVIEW_API_ORIGIN
+    : env.CAREER_HUB_API_ORIGIN;
   if (request.method === "GET" && path.length === 1 && path[0] === "readiness") {
-    const origin = apiOrigin(env.CAREER_HUB_API_ORIGIN, Boolean(env.VERCEL));
+    const origin = apiOrigin(configuredApi, Boolean(env.VERCEL));
     const result = origin ? await readiness.check(origin, send) : { status: "misconfigured" };
     if (result.status !== "ready") headers.set("retry-after", "5");
     return Response.json(result, { status: result.status === "ready" ? 200 : 503, headers });
+  }
+  if (readOnly) {
+    return fail(headers, 403, "read_only_preview", "This preview permits API health checks only.");
   }
   const route = matchRoute(request, path);
   if (!route) return fail(headers, 404, "not_found", "This endpoint could not be found.");
@@ -166,7 +176,7 @@ export async function handleApi(
     return new Response(null, { status: 204, headers });
   }
 
-  const upstreamOrigin = apiOrigin(env.CAREER_HUB_API_ORIGIN, Boolean(env.VERCEL));
+  const upstreamOrigin = apiOrigin(configuredApi, Boolean(env.VERCEL));
   if (!upstreamOrigin) {
     return fail(headers, 503, "api_unavailable", "The Career Hub API is unavailable.");
   }

@@ -149,3 +149,21 @@ test("missing production API configuration does not fall back to a live URL", as
   }, unexpected);
   assert.equal(response.status, 503);
 });
+
+test("Vercel previews permit only health checks until a distinct API is configured", async () => {
+  const web = "https://careerhub-preview.vercel.app";
+  const env = { VERCEL: "1", VERCEL_ENV: "preview", VERCEL_URL: "careerhub-preview.vercel.app", CAREER_HUB_API_ORIGIN: "https://deeason-careerhub.hf.space" };
+  const login = () => new Request(web + "/api/session/login", {
+    method: "POST", headers: { origin: web, "content-type": "application/x-www-form-urlencoded" }, body: "username=test",
+  });
+  for (const candidate of [undefined, env.CAREER_HUB_API_ORIGIN + "/", "https://deeason-careerhub.hf.space:443", "bad-url"]) {
+    const result = await handleApi(login(), ["session", "login"], { ...env, CAREER_HUB_PREVIEW_API_ORIGIN: candidate }, async () => assert.fail("preview contacted the live API"));
+    assert.equal(result.status, 403);
+  }
+  const isolated = { ...env, CAREER_HUB_PREVIEW_API_ORIGIN: "https://test-api.example" };
+  const result = await handleApi(login(), ["session", "login"], isolated, async (url) => {
+    assert.equal(url, "https://test-api.example/api/v1/auth/login");
+    return Response.json({ detail: "Incorrect credentials" }, { status: 401 });
+  });
+  assert.equal(result.status, 401);
+});

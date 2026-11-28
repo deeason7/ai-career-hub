@@ -9,7 +9,7 @@ const healthy = {
   api: "ok",
   db: { status: "ok" },
   redis: { status: "ok" },
-  vector: { status: "ok" },
+  vector: { status: "ok", backend: "qdrant" },
   semantic: { status: "ok" },
 };
 const origin = "https://backend.example";
@@ -133,4 +133,17 @@ test("client stops on cancellation, an invalid origin, or expiry", async () => {
   });
   assert.equal(expired, false);
   assert.deepEqual(states, ["checking", "waking", "timed-out"]);
+});
+
+test("the read-only hosted preview verifies the actual Qdrant backend", async () => {
+  const request = new Request("https://preview.example/api/readiness");
+  const env = { VERCEL_ENV: "preview", VERCEL: "1", CAREER_HUB_API_ORIGIN: "https://upstream.example" };
+  for (const [backend, status] of [["chroma", 503], ["qdrant", 200]] as const) {
+    const inspect = fakeHealth({ ...healthy, vector: { status: "ok", backend } });
+    const result = await handleApi(request, ["readiness"], env, (url, init) => {
+      assert.equal(new URL(String(url)).origin, env.CAREER_HUB_API_ORIGIN);
+      return inspect(url, init);
+    });
+    assert.equal(result.status, status);
+  }
 });
