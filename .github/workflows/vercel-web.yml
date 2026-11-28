@@ -1,0 +1,75 @@
+name: Vercel web
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web-checks:
+    name: Web build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: browser
+          POSTGRES_USER: browser
+          POSTGRES_PASSWORD: browser
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 3s --health-retries 15
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 15
+      qdrant:
+        image: qdrant/qdrant:v1.18.0
+    defaults:
+      run:
+        working-directory: web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Build the hosted API image from the same commit
+        run: docker build --target hosted -t careerhub-browser-api ../backend
+      - name: Exercise the production web build with the disposable API
+        shell: bash
+        env:
+          CAREER_HUB_API_ORIGIN: http://127.0.0.1:8000
+          CAREER_HUB_WEB_ORIGIN: http://127.0.0.1:3000
+          SERVICE_NETWORK: ${{ job.services.postgres.network }}
+          POSTGRES_SERVER: postgres
+          POSTGRES_USER: browser
+          POSTGRES_PASSWORD: browser
+          POSTGRES_DB: browser
+          REDIS_HOST: redis
+          QDRANT_URL: http://qdrant:6333
+          SECRET_KEY: "synthetic-ci-browser-key-for-this-run-only"
+        run: |
+          docker run --detach --name browser-api --network "$SERVICE_NETWORK" \
+            --publish 127.0.0.1:8000:8000 --env POSTGRES_SERVER --env POSTGRES_USER \
+            --env POSTGRES_PASSWORD --env POSTGRES_DB --env REDIS_HOST --env QDRANT_URL \
+            --env SECRET_KEY --env HF_HUB_OFFLINE=1 --env OMP_NUM_THREADS=2 careerhub-browser-api
+          node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$web_pid" 2>/dev/null || true; docker rm -f browser-api > /dev/null' EXIT
+          curl --fail --silent --show-error --retry 40 --retry-delay 1 --retry-all-errors --retry-max-time 75 --max-time 5 http://127.0.0.1:8000/health > /dev/null
+          curl --fail --silent --show-error --retry 40 --retry-delay 1 --retry-all-errors --retry-max-time 75 --max-time 5 http://127.0.0.1:3000/ > /dev/null
+          curl --fail --silent --show-error --max-time 90 http://127.0.0.1:8000/health/warm \
+            | jq -e '.db.status == "ok" and .redis.status == "ok" and .vector == {backend:"qdrant",status:"ok",detail:null} and .semantic.status == "ok"' > /dev/null
+          npm run test:browser
