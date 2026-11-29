@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added the protected Next.js preview, same-origin session and tracker routes, bounded API wake retries and a two-account browser integration check. [PR #217](https://github.com/deeason7/ai-career-hub/pull/217)
+- Added independent API and Streamlit runtime checks and explicit manual cleanup controls for the next production release. [PR #218](https://github.com/deeason7/ai-career-hub/pull/218)
+- Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
+
 ## [4.4.3] - 2026-08-22
 
 ### Added

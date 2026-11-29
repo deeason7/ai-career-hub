@@ -42,20 +42,21 @@ Please include:
 ### Authentication
 - JWT access tokens (60-minute expiry), each carrying a `jti` claim checked against a Redis revocation list on every authenticated request — so a token can be invalidated before it expires
 - Refresh tokens issued as HttpOnly, SameSite=Lax cookies (Secure in production) scoped to `/api/v1/auth`, with `jti` UUID claims and a 7-day expiry
-- Refresh rotation: every `/auth/refresh` is single-use — it revokes the presented refresh token and issues a new one, so a stolen refresh token stops working once it has been replayed
-- Logout revokes the refresh token and best-effort revokes the presented access token, closing the window where an access token would otherwise remain valid until expiry
+- The API checks the refresh token, attempts to revoke it in Redis, and issues a new token. Concurrent refreshes and Redis outages limit replay protection. Logout also attempts to revoke the presented access token.
+- The Next.js proxy uses HttpOnly cookies scoped to `/api` and `/api/session`. Its protected preview blocks account and tracker requests unless an isolated API origin is configured.
+
 - `bcrypt` password hashing
 - Minimum password length: 12 characters; requires at least 1 digit and 1 uppercase letter or symbol
 - Password must not match the account email address
 
 ### Transport
-- HTTPS enforced. HTTP → HTTPS redirect at the Nginx layer.
+- The hosted services terminate HTTPS at their platform edges. The standby AWS deployment redirects HTTP to HTTPS at nginx.
 - HSTS enabled.
 
 ### Secrets Management
-- All production secrets stored in AWS SSM Parameter Store
+- The API uses Hugging Face Space secrets. Deployment credentials use GitHub environment secrets. The standby AWS deployment uses SSM Parameter Store.
 - No secrets committed to the repository
-- CI/CD authenticates via OIDC (no long-lived AWS keys)
+- AWS CI/CD authenticates via OIDC (no long-lived AWS keys)
 
 ### Security Headers
 - `X-Content-Type-Options: nosniff`
@@ -101,7 +102,7 @@ Please include:
 - Audit log stored in `audit_logs` PostgreSQL table
 
 ### Dependency Scanning
-- `pip-audit` runs on every CI build against `requirements.txt`
+- On `develop`, Pipeline audits packages installed in the hosted Docker image with strict `pip-audit` and zero advisory exclusions. It maps the CPU build of PyTorch to its public release for the lookup. Enabling the AWS target also requires the legacy dependency audit to pass.
 
 ### API Security
 - `/docs` and `/redoc` disabled in production
@@ -113,9 +114,5 @@ Please include:
 
 - Streamlit requires `unsafe-inline` in the Content Security Policy. This is a known
   constraint of the Streamlit framework and cannot be removed without replacing the frontend.
-- Two `pip-audit` vulnerability ignores are currently in effect (CVE-2026-41481,
-  CVE-2026-1839). Both are transitive dependencies where the vulnerable code path
-  is not used in this codebase. The rationale and mitigation notes are documented
-  inline in `backend/requirements.txt`. Fixes require a major ecosystem upgrade
-  currently blocked by a pinned dependency constraint.
+- The standby AWS image has a separate ChromaDB dependency profile. Review its audit before re-enabling AWS.
 - This is a single-developer portfolio project. There is no security team or bug bounty program.

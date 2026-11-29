@@ -20,6 +20,8 @@ Branch every LLM feature on the computed `USE_GROQ` flag:
 The Groq path also falls back to Ollama when structured validation fails, so a bad generation degrades
 instead of erroring.
 
+The model named above records the original choice. The current default is configurable through `GROQ_LLM_MODEL`. [LLM configuration](../CONFIGURATION.md#llm-backend)
+
 ## Consequences
 
 - Contributors run the full stack offline with no key or spend.

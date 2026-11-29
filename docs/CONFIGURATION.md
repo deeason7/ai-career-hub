@@ -1,6 +1,6 @@
 # Configuration
 
-Every runtime setting is defined in `backend/app/core/config.py` as a Pydantic `Settings` model and
+Backend runtime configuration is defined in `backend/app/core/config.py` as a Pydantic `Settings` model and
 loaded from environment variables (locally via `backend/.env`). A starter template with safe
 placeholders lives in [`backend/.env.example`](../backend/.env.example).
 
@@ -9,8 +9,17 @@ placeholders lives in [`backend/.env.example`](../backend/.env.example).
 > keys are ignored (`extra="ignore"`). The `env_file` path is relative, so the process must start from
 > the repository root — or inside the container, where the working directory is `/app`.
 >
-> **Production.** Every secret is stored in AWS SSM Parameter Store (SecureString) and pulled at deploy
-> time; nothing sensitive lives in source or git history. See [DEPLOYMENT.md](../DEPLOYMENT.md).
+> **Hosted settings.** The HF Space owns API credentials and datastore settings. The Streamlit client takes its API origin from its own configuration. The standby AWS deployment uses SSM Parameter Store. [Deployment guide](../DEPLOYMENT.md)
+
+## Vercel web
+
+Set these server-side project variables for the applicable Vercel environment. [Web configuration](../web/README.md)
+
+| Variable | Where | Value |
+| --- | --- | --- |
+| `CAREER_HUB_API_ORIGIN` | Preview and Production | Canonical HTTPS FastAPI origin. Preview uses it for read-only readiness by default. |
+| `CAREER_HUB_PREVIEW_API_ORIGIN` | Preview only, optional | Distinct HTTPS origin of a disposable backend. Enables account and tracker tests against that backend. |
+| `CAREER_HUB_WEB_ORIGIN` | Production or fixed preview alias | Exact browser origin for same-origin checks. Ordinary preview deployments use their Vercel deployment origin. |
 
 Legend: a ✅ in **Required** means the app will not boot without it. Everything else falls back to the
 listed default.
@@ -19,7 +28,7 @@ listed default.
 
 | Variable | Required | Default | Description |
 |---|:--:|---|---|
-| `POSTGRES_SERVER` | ✅ | — | Database host — `db` under Docker Compose, the RDS endpoint in production |
+| `POSTGRES_SERVER` | ✅ | — | Database host — `db` under Docker Compose, Neon on the live stack, or RDS on AWS |
 | `POSTGRES_USER` | ✅ | — | Database user |
 | `POSTGRES_PASSWORD` | ✅ | — | Database password |
 | `POSTGRES_DB` | ✅ | — | Database name |
@@ -48,7 +57,7 @@ job-match and agent progress.
 
 | Variable | Required | Default | Description |
 |---|:--:|---|---|
-| `VECTOR_BACKEND` | — | `chroma` | `chroma` or `qdrant` only — any other value refuses to boot |
+| `VECTOR_BACKEND` | — | `chroma` | The hosted image sets `qdrant`. The legacy image supports `chroma`. Unknown values refuse to boot. |
 | `QDRANT_URL` | — | `""` | Qdrant cluster URL, including the port — needed when `VECTOR_BACKEND=qdrant` |
 | `QDRANT_API_KEY` | — | `""` | Qdrant API key |
 | `QDRANT_COLLECTION` | — | `careerhub` | Collection name — one shared collection, isolated per user by a mandatory payload filter |

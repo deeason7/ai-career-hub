@@ -23,7 +23,8 @@ feature/my-feature -> develop (PR + CI must pass) -> main (PR + CI + Deploy)
 
 - Never push directly to `main` or `develop`
 - Force-push is disabled on protected branches
-- All merges to `main` go through CI (lint, test, build)
+- All merges to `main` go through CI (lint, test, build). A production release uses a separate PR from `develop`.
+- Make Next.js changes in `web/`. Use Node.js 24 and run `npm ci`, `npm test`, `npm run typecheck` and `npm run build` there. GitHub Actions also tests the web build against a disposable API in Chrome. [Web checks](web/README.md)
 
 ---
 

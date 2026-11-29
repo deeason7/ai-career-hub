@@ -10,6 +10,8 @@ Use `npm test`, `npm run typecheck`, and `npm run build` to check a change.
 
 ## Preview
 
+The [protected develop preview](https://ai-career-hub-git-develop-deeason.vercel.app) uses the live API for read-only readiness. Vercel tracks `main` for Production. The public app still runs on Streamlit. [Current deployment and release gates](../DEPLOYMENT.md#vercel-web)
+
 Set the Vercel root directory to `web/` and enable Vercel Authentication for
 Preview. Set `CAREER_HUB_API_ORIGIN=https://deeason-careerhub.hf.space` in the
 read-only Preview environment. The preview homepage links to `/api/readiness`,

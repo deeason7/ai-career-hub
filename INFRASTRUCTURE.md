@@ -1,10 +1,10 @@
 # AI Career Hub — Infrastructure Reference
 
-> Last updated: 2026-08-22 | Platform version: v4.4.3 | Region: `us-east-1`
+> Last updated: 2026-11-28 | Platform version: v4.4.3 | Region: `us-east-1`
 >
 > **Status:** this AWS environment is currently **hibernated** — deprovisioned to
 > $0/month while the free-tier deployment serves live traffic (see
-> `DEPLOYMENT.md`). Everything below documents what `infra/scripts/` provisions,
+> [current hosting and preview status](DEPLOYMENT.md#vercel-web)). Everything below documents what `infra/scripts/` provisions,
 > and remains the blueprint for re-arming.
 
 ---
@@ -332,7 +332,7 @@ aws ssm start-session --target "$INSTANCE_ID" --region us-east-1
 export ECR_REGISTRY=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-1.amazonaws.com
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
-docker build --platform linux/amd64 -t "$ECR_REGISTRY/careerhub-backend:latest" ./backend
+docker build --target legacy --platform linux/amd64 -t "$ECR_REGISTRY/careerhub-backend:latest" ./backend
 docker push "$ECR_REGISTRY/careerhub-backend:latest"
 
 docker build --platform linux/amd64 -t "$ECR_REGISTRY/careerhub-frontend:latest" ./frontend
