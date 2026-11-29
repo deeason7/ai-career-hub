@@ -17,6 +17,7 @@ from app.api.v1.api import api_router
 from app.core.config import settings
 from app.core.db import async_engine, create_db_and_tables
 from app.core.limiter import limiter, rate_limit
+from app.core.proxy_client import trusted_proxy_client
 from app.services.llm_client import check_ollama_model
 
 logger = logging.getLogger(__name__)
@@ -288,5 +289,6 @@ async def health_warm(request: Request):
         "redis": redis_state,
         "vector": vector_state,
         "semantic": semantic_state,
+        "web_proxy": "ok" if trusted_proxy_client(request) else "unverified",
         "ts": int(time.time()),
     }

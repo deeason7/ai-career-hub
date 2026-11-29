@@ -90,6 +90,33 @@ test("readiness route reports missing configuration without using a fallback API
   assert.deepEqual(await result.json(), { status: "misconfigured" });
 });
 
+test("production readiness requires FastAPI to verify its client signature", async () => {
+  const request = new Request("https://web.example/api/readiness", {
+    headers: { "x-vercel-forwarded-for": "192.0.2.15" },
+  });
+  const env = {
+    VERCEL: "1", VERCEL_ENV: "production", CAREER_HUB_API_ORIGIN: "https://signed-backend.example",
+    CAREER_HUB_WEB_ORIGIN: "https://production.example", CAREER_HUB_PROXY_KEY: "12".repeat(32),
+  };
+  const unconfigured = await handleApi(request, ["readiness"], {
+    ...env, CAREER_HUB_WEB_ORIGIN: undefined, VERCEL_URL: "staged-deploy.example",
+  }, async () => assert.fail("Missing production origin should block the probe"));
+  assert.equal(unconfigured.status, 503);
+  assert.deepEqual(await unconfigured.json(), { status: "misconfigured" });
+  for (const verdict of ["unverified", "ok"]) {
+    const send: typeof fetch = (url, options) => {
+      const isWarm = String(url).endsWith("/health/warm");
+      assert.equal(new Headers(options?.headers).has("x-careerhub-proxy-client"), isWarm);
+      return fakeHealth({ ...healthy, web_proxy: verdict })(url, options);
+    };
+    const response = await handleApi(request, ["readiness"], env, send);
+    assert.equal(response.status, verdict === "ok" ? 200 : 503);
+    assert.deepEqual(await response.json(), verdict === "ok"
+      ? { status: "ready", semantic: "ok" }
+      : { status: "misconfigured" });
+  }
+});
+
 test("client waits through cold and degraded states using only readiness reads", async () => {
   const states: RecoveryState[] = [];
   const responses = [

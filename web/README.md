@@ -23,7 +23,7 @@ In Production set `CAREER_HUB_API_ORIGIN` and the exact browser origin in
 `CAREER_HUB_WEB_ORIGIN`. Hosted previews use their Vercel deployment origin
 by default. Configure the exact preview origin when using a fixed alias.
 
-Before production, verify session rotation and revocation with the deployed API, account isolation, and per-client limits through the deployed proxy. The API currently keys some limits by source IP, and this frontend does not authoritatively establish client identity at that proxy boundary.
+Before production, verify session rotation and revocation with the deployed API, account isolation, and [per-client limits](#per-client-limits-on-vercel) through the deployed proxy.
 
 The same-origin proxy exposes read-only readiness, sign-in, refresh, sign-out, profile and tracker routes. Access and refresh tokens use HttpOnly cookies. The refresh cookie is scoped to `/api/session`, and personalized responses use `private, no-store`.
 
@@ -37,3 +37,19 @@ renews an expired access session across a page reload and verifies sign-out.
 To repeat the check, start a disposable local API on 127.0.0.1:8000 with
 PostgreSQL, Redis, Qdrant and a healthy MiniLM model, point a production web build on 127.0.0.1:3000 at that
 API, install Google Chrome, then run `npm run test:browser`.
+
+## Per-client limits on Vercel
+
+Generate a server-only `CAREER_HUB_PROXY_KEY` with `openssl rand -hex 32`.
+Set the same value in the Hugging Face Space secrets and Vercel Production
+environment. For a hosted Preview test, set a distinct key on the disposable API
+and on that Preview deployment. The Vercel server signs an opaque client ID
+derived from its ingress IP. FastAPI verifies the signature before selecting the
+rate-limit bucket. Direct API clients continue to use their existing limits.
+The production `/api/readiness` check also requires FastAPI to verify a signature,
+so the staged build reports `misconfigured` when the shared keys differ.
+
+With a disposable Preview API and `TESTING=false`, check sign-in from two
+separate networks. Once intentionally unsuccessful sign-ins from the first
+network hit the login limit and receive 429, a valid synthetic login from the
+second network should still succeed. Check this before promoting a build.
