@@ -1,5 +1,5 @@
 import { PROXY_CLIENT_HEADER, signProxyClient } from "./client-rate-limit.ts";
-import { readinessOnlyPreview } from "./preview.ts";
+import { httpOrigin, isolatedPreview, previewTokenHeader } from "./preview.ts";
 import { createReadinessProbe, isJson } from "./readiness.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -62,24 +62,10 @@ function matchRoute(request: Request, path: string[]): Route | undefined {
   }
 }
 
-function apiOrigin(value: string | undefined, hosted: boolean): string | undefined {
-  if (!value) return;
-  try {
-    const url = new URL(value);
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    const supported = url.protocol === "https:" || (!hosted && loopback && url.protocol === "http:");
-    if (supported && url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password) {
-      return url.origin;
-    }
-  } catch {
-    return;
-  }
-}
-
 function webOrigin(request: Request, env: Environment) {
-  if (env.CAREER_HUB_WEB_ORIGIN) return apiOrigin(env.CAREER_HUB_WEB_ORIGIN, Boolean(env.VERCEL));
+  if (env.CAREER_HUB_WEB_ORIGIN) return httpOrigin(env.CAREER_HUB_WEB_ORIGIN, Boolean(env.VERCEL));
   if (env.VERCEL_ENV === "production") return;
-  if (env.VERCEL && env.VERCEL_URL) return apiOrigin("https://" + env.VERCEL_URL, true);
+  if (env.VERCEL && env.VERCEL_URL) return httpOrigin("https://" + env.VERCEL_URL, true);
   if (!env.VERCEL) return new URL(request.url).origin;
 }
 
@@ -145,23 +131,23 @@ export async function handleApi(
     "cache-control": "private, no-store",
     "x-request-id": crypto.randomUUID(),
   });
-  const readOnly = readinessOnlyPreview(env);
+  const staging = isolatedPreview(env);
+  const readOnly = env.VERCEL_ENV === "preview" && !staging;
   const requireProxy = !readOnly && env.VERCEL && (env.CAREER_HUB_PROXY_KEY || env.VERCEL_ENV === "production");
   const readiness = requireProxy ? signedReadiness : (env.VERCEL ? hostedReadiness : localReadiness);
-  const configuredApi = env.VERCEL_ENV === "preview" && !readOnly
-    ? env.CAREER_HUB_PREVIEW_API_ORIGIN
-    : env.CAREER_HUB_API_ORIGIN;
+  const upstreamOrigin = staging?.origin ?? httpOrigin(env.CAREER_HUB_API_ORIGIN, Boolean(env.VERCEL));
+  const outgoing = new Headers({ accept: "application/json" });
+  if (staging) outgoing.set(previewTokenHeader, staging.token);
   if (request.method === "GET" && path.length === 1 && path[0] === "readiness") {
-    const origin = apiOrigin(configuredApi, Boolean(env.VERCEL));
     const webConfigured = env.VERCEL_ENV !== "production" || Boolean(webOrigin(request, env));
     const proof = requireProxy ? signProxyClient(request, env.CAREER_HUB_PROXY_KEY, "/health/warm") : undefined;
     const probe: typeof fetch = proof ? (url, options) => {
-      const outgoing = new Headers(options?.headers);
-      if (url === origin + "/health/warm") outgoing.set(PROXY_CLIENT_HEADER, proof);
-      return send(url, { ...options, headers: outgoing });
+      const probeHeaders = new Headers(options?.headers);
+      if (url === upstreamOrigin + "/health/warm") probeHeaders.set(PROXY_CLIENT_HEADER, proof);
+      return send(url, { ...options, headers: probeHeaders });
     } : send;
-    const result = origin && webConfigured && (!requireProxy || proof)
-      ? await readiness.check(origin, probe)
+    const result = upstreamOrigin && webConfigured && (!requireProxy || proof)
+      ? await readiness.check(upstreamOrigin, probe, outgoing)
       : { status: "misconfigured" };
     if (result.status !== "ready") headers.set("retry-after", "5");
     return Response.json(result, { status: result.status === "ready" ? 200 : 503, headers });
@@ -189,13 +175,12 @@ export async function handleApi(
     return new Response(null, { status: 204, headers });
   }
 
-  const upstreamOrigin = apiOrigin(configuredApi, Boolean(env.VERCEL));
   if (!upstreamOrigin) {
     return fail(headers, 503, "api_unavailable", "The Career Hub API is unavailable.");
   }
 
   const upstreamPath = "/api/v1" + route.upstream;
-  const outgoing = new Headers({ accept: "application/json", "x-request-id": headers.get("x-request-id")! });
+  outgoing.set("x-request-id", headers.get("x-request-id")!);
   if (requireProxy) {
     const client = signProxyClient(request, env.CAREER_HUB_PROXY_KEY, upstreamPath);
     if (!client) {

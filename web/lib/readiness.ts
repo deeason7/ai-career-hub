@@ -20,14 +20,14 @@ export function isJson(response: Response) {
 }
 
 async function inspectApi(
-  origin: string, send: typeof fetch, requireQdrant: boolean, requireProxy: boolean,
+  origin: string, send: typeof fetch, requireQdrant: boolean, requireProxy: boolean, headers: HeadersInit,
 ): Promise<ApiReadiness> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const read = async (path: string) => {
     const response = await send(origin + path, {
       cache: "no-store",
       redirect: "error",
-      headers: { accept: "application/json" },
+      headers,
       signal,
     });
     if (!response.ok || !isJson(response)) return undefined;
@@ -63,11 +63,11 @@ export function createReadinessProbe(now = Date.now, requireQdrant = false, requ
   let pending: { origin: string; check: Promise<ApiReadiness> } | undefined;
 
   return {
-    check(origin: string, send: typeof fetch) {
+    check(origin: string, send: typeof fetch, headers: HeadersInit = { accept: "application/json" }) {
       if (recent?.origin === origin && recent.expires > now()) return Promise.resolve(recent.status);
       if (pending?.origin === origin) return pending.check;
 
-      const check = inspectApi(origin, send, requireQdrant, requireProxy).then((status) => {
+      const check = inspectApi(origin, send, requireQdrant, requireProxy, headers).then((status) => {
         if (pending?.check === check) {
           pending = undefined;
           if (status.status === "ready") recent = { origin, status, expires: now() + READY_CACHE_MS };
