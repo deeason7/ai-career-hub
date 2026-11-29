@@ -1,4 +1,4 @@
-"""Read-only readiness checks for the API and deployed Streamlit application."""
+"""Read-only readiness checks for the API, Streamlit and Vercel deployments."""
 
 import argparse
 import http.client
@@ -105,7 +105,13 @@ def streamlit_problems(body: object) -> list[str]:
     return []
 
 
-def get(opener: urllib.request.OpenerDirector, url: str, timeout: float = REQUEST_TIMEOUT) -> bytes:
+def get(
+    opener: urllib.request.OpenerDirector,
+    url: str,
+    timeout: float = REQUEST_TIMEOUT,
+    *,
+    require_json: bool = False,
+) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "CareerHub-Readiness/1.0"})
     status = None
     try:
@@ -113,6 +119,8 @@ def get(opener: urllib.request.OpenerDirector, url: str, timeout: float = REQUES
             status = response.status
             if status != 200:
                 raise ProbeError("unexpected_http_status", status)
+            if require_json and response.headers.get_content_type() != "application/json":
+                raise ProbeError("expected_json_content_type", status)
             body = response.read(MAX_BODY_BYTES + 1)
             if len(body) > MAX_BODY_BYTES:
                 raise ProbeError("response_too_large", status)
@@ -139,13 +147,14 @@ def probe(
     frontend_url: str | None,
     expected_version: str | None,
     *,
+    vercel_url: str | None = None,
     allow_missing_semantic: bool = False,
     require_redis: bool = False,
     report_version: bool = False,
     request_timeout: float = REQUEST_TIMEOUT,
 ) -> dict:
     result = {"ok": True, "checks": {}}
-    for name, base in (("api", api_base), ("frontend", frontend_url)):
+    for name, base in (("api", api_base), ("frontend", frontend_url), ("vercel", vercel_url)):
         if not base:
             continue
         start = time.monotonic()
@@ -153,8 +162,8 @@ def probe(
         warnings = []
         diagnostic = {}
 
-        def read(url: str, opener=opener, diagnostic=diagnostic) -> bytes:
-            body = get(opener, url, timeout=request_timeout)
+        def read(url: str, opener=opener, diagnostic=diagnostic, **options) -> bytes:
+            body = get(opener, url, timeout=request_timeout, **options)
             diagnostic["http_status"] = 200
             return body
 
@@ -191,6 +200,14 @@ def probe(
                         problems.append(f"version: expected {expected_version}, release mismatch")
                     if report_version and "version" not in diagnostic:
                         problems.append("API version is missing or invalid")
+            elif name == "vercel":
+                body = json.loads(read(f"{base.rstrip('/')}/api/readiness", require_json=True))
+                ready = (
+                    isinstance(body, dict)
+                    and body.get("status") == "ready"
+                    and body.get("semantic") == "ok"
+                )
+                problems = [] if ready else ["Vercel did not report ready with semantic scoring"]
             elif urllib.parse.urlparse(base).hostname.endswith(".streamlit.app"):
                 # Cookie handling follows the public viewer's login redirects.
                 body = json.loads(read(f"{base.rstrip('/')}/api/v2/app/status"))
@@ -236,6 +253,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--api-base")
     parser.add_argument("--frontend-url")
+    parser.add_argument("--vercel-url", help="Public Next.js deployment URL")
     parser.add_argument("--expected-version")
     parser.add_argument("--report-version", action="store_true")
     parser.add_argument("--require-redis", action="store_true")
@@ -248,15 +266,15 @@ def main() -> int:
         help="keep-warm compatibility with v4.4.3; never use for release validation",
     )
     args = parser.parse_args()
-    if not (args.api_base or args.frontend_url):
-        parser.error("provide --api-base and/or --frontend-url")
+    if not (args.api_base or args.frontend_url or args.vercel_url):
+        parser.error("provide --api-base, --frontend-url or --vercel-url")
     if args.attempts < 1 or not math.isfinite(args.retry_delay) or args.retry_delay < 0:
         parser.error("attempts must be positive and retry-delay must be nonnegative")
     if not math.isfinite(args.request_timeout) or args.request_timeout <= 0:
         parser.error("request-timeout must be finite and positive")
     if args.expected_version and args.allow_missing_semantic:
         parser.error("release validation requires the semantic health signal")
-    for base in (args.api_base, args.frontend_url):
+    for base in (args.api_base, args.frontend_url, args.vercel_url):
         if base:
             try:
                 parsed = urllib.parse.urlparse(base)
@@ -282,6 +300,7 @@ def main() -> int:
             args.api_base if not checks.get("api", {}).get("ok") else None,
             args.frontend_url if not checks.get("frontend", {}).get("ok") else None,
             args.expected_version,
+            vercel_url=args.vercel_url if not checks.get("vercel", {}).get("ok") else None,
             allow_missing_semantic=args.allow_missing_semantic,
             require_redis=args.require_redis,
             report_version=args.report_version,
