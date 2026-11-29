@@ -3,8 +3,10 @@
 Offline measurement of the scoring and generation paths. These are **not** unit tests.
 A unit test asks whether the code does what it was written to do; an eval asks whether
 the *system* — model included — still behaves the way the product promises. The two
-fail for different reasons and are run at different times, so they live apart:
-`tests/` runs on every PR, `evals/` runs on demand and reports a scorecard.
+fail for different reasons and are run at different times, so they live apart.
+On `develop`, the required Pipeline runs the ATS suite offline in the hosted API
+image and runs the backend tests on PRs. The separate manual Evals workflow publishes
+a downloadable scorecard.
 
 ## Running
 
@@ -15,7 +17,11 @@ python -m evals.runner --suite ats-sanity --json scorecard.json   # from backend
 
 The runner prints a markdown scorecard and exits non-zero when a **gating** check
 fails. `--no-fail` reports without the non-zero exit. The `Evals` GitHub workflow runs
-the same command on dispatch and publishes the scorecard to the run summary.
+the same suite on dispatch and publishes a summary and JSON artifact. Check the
+seven results in the scorecard when interpreting a manual run. Even with
+`fail_on_regression=true`, that workflow pipes the runner output through `tee`
+without `pipefail`, so a runner failure can leave the job green. The hosted-image
+Pipeline calls the runner directly and propagates its exit status.
 
 ## The corpus
 
