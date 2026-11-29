@@ -15,7 +15,9 @@ python -m evals.runner --suite ats-sanity --json scorecard.json   # from backend
 
 The runner prints a markdown scorecard and exits non-zero when a **gating** check
 fails. `--no-fail` reports without the non-zero exit. The `Evals` GitHub workflow runs
-the same command on dispatch and publishes the scorecard to the run summary.
+the same suite on dispatch and publishes a summary and JSON artifact. Enable
+`fail_on_regression` to fail the job when a gating check fails. Report-only runs
+still fail if the runner crashes or the JSON artifact is missing.
 
 ## The corpus
 

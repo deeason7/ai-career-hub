@@ -1,9 +1,7 @@
 name: Evals
 
-# Measures the scoring path against the labeled corpus in backend/evals and
-# publishes a scorecard. Dispatch-only while the thresholds are still being
-# calibrated: the invariance checks report drift rather than gate on it, so a
-# run is a measurement, not yet a verdict.
+# Publishes an on-demand scoring report from the labeled corpus in backend/evals.
+# The required Pipeline runs the same suite in the hosted image.
 
 on:
   workflow_dispatch:
@@ -49,13 +47,16 @@ jobs:
 
       - name: Run the suite
         working-directory: backend
+        shell: bash
         env:
           SUITE: ${{ inputs.suite }}
-          # A dispatch that only measures should not paint the run red.
-          FAIL_FLAG: ${{ inputs.fail_on_regression && ' ' || '--no-fail' }}
+          FAIL_ON_REGRESSION: ${{ inputs.fail_on_regression }}
         run: |
-          python -m evals.runner --suite "$SUITE" --json ../scorecard.json $FAIL_FLAG \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+          args=(--suite "$SUITE" --json ../scorecard.json)
+          if [[ "$FAIL_ON_REGRESSION" == 'false' ]]; then
+            args+=(--no-fail)
+          fi
+          python -m evals.runner "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the scorecard
         if: always()
@@ -63,4 +64,4 @@ jobs:
         with:
           name: scorecard-${{ inputs.suite }}
           path: scorecard.json
-          if-no-files-found: warn
+          if-no-files-found: error
