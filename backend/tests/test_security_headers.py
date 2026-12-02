@@ -20,9 +20,9 @@ _REQUIRED_HEADERS = [
 def test_security_header_present(header: str, expected: str) -> None:
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.headers.get(header) == expected, (
-        f"Missing or wrong value for {header!r}: got {resp.headers.get(header)!r}"
-    )
+    assert (
+        resp.headers.get(header) == expected
+    ), f"Missing or wrong value for {header!r}: got {resp.headers.get(header)!r}"
 
 
 def test_hsts_absent_in_non_production() -> None:
