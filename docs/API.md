@@ -62,8 +62,7 @@ The API uses **JWT bearer tokens** for stateless request authentication, plus an
    request.
 3. When the access token expires, call `POST /auth/refresh` (the browser sends the
    cookie automatically) to obtain a fresh access token.
-4. `POST /auth/logout` revokes the current token (its JTI is added to a Redis
-   denylist) and clears the refresh cookie.
+4. `POST /auth/logout` clears the refresh cookie and attempts to revoke the presented refresh and access tokens in Redis.
 
 Every authenticated request is checked against the revocation denylist and the
 user's `is_active` flag, so a logged-out or deactivated token is rejected even
@@ -173,7 +172,7 @@ Service metadata. **No auth.**
 Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 
 #### `GET /health/warm`
-Deep warm-up probe. **No auth.** · Rate limit: 30/min. Touches Postgres (`SELECT 1`), Redis (`PING`), and the configured vector store with one cheap call each, then **always** returns `200` with per-dependency status — so a single degraded backend never makes the probe itself look down. An external scheduler hits it on a short interval to keep managed free-tier backends resident.
+Deep warm-up probe. **No auth.** · Rate limit: 30/min. Touches Postgres (`SELECT 1`), Redis (`PING`), and the configured vector store with one cheap call each, then **always** returns `200` with per-dependency status — so a single degraded backend never makes the probe itself look down. The production v4.4.3 response is shown below. The updated API also returns `semantic.status` from a local MiniLM inference check. The Next.js preview exposes a same-origin `GET /api/readiness` that returns 200 for ready and 503 for unavailable or degraded dependencies. A missing semantic result on v4.4.3 is reported as `legacy-unverified`. This probe does not call Groq.
 
 ```json
 { "api": "ok", "db": { "status": "ok", "detail": null }, "redis": { "status": "ok", "detail": null }, "vector": { "backend": "qdrant", "status": "ok", "detail": null }, "ts": 1751457600 }
@@ -210,7 +209,7 @@ Mint a new access token from the refresh cookie. **No auth header** (uses cookie
 **Returns** `200` · `{ "access_token": "...", "token_type": "bearer" }`.
 
 #### `POST /auth/logout`
-Revoke the current access token and clear the refresh cookie. **Auth required.**
+Clear the refresh cookie. If the request includes a valid refresh cookie or bearer access token, the API attempts to revoke each supplied token in Redis.
 
 **Returns** `204`.
 

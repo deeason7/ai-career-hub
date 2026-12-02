@@ -3,8 +3,10 @@
 Offline measurement of the scoring and generation paths. These are **not** unit tests.
 A unit test asks whether the code does what it was written to do; an eval asks whether
 the *system* — model included — still behaves the way the product promises. The two
-fail for different reasons and are run at different times, so they live apart:
-`tests/` runs on every PR, `evals/` runs on demand and reports a scorecard.
+fail for different reasons and are run at different times, so they live apart.
+On `develop`, the required Pipeline runs the ATS suite offline in the hosted API
+image and runs the backend tests on PRs. The separate manual Evals workflow publishes
+a downloadable scorecard.
 
 ## Running
 

@@ -1,13 +1,13 @@
 # Deployment Guide — AI Career Hub
 
-Two production targets from one codebase: a zero-cost free-tier deployment (Hugging Face Spaces + Streamlit Community Cloud) that serves live traffic, and the fully scripted AWS environment documented below, currently hibernated. Each target sits behind its own switch — see [Deploy Targets](#deploy-targets).
+The public application runs on Streamlit Community Cloud with a Hugging Face Spaces API. The Next.js frontend runs separately in a protected Vercel Hobby preview. AWS is on standby. See [Vercel web](#vercel-web) and [backend deploy targets](#deploy-targets).
 
 ---
 
 ## Table of Contents
 
 1. [Current State](#current-state)
-2. [Deploy Targets](#deploy-targets)
+2. [Vercel web](#vercel-web) and [Deploy Targets](#deploy-targets)
 3. [AWS Infrastructure](#aws-infrastructure)
 4. [Standard Deploy](#standard-deploy)
 5. [Business Hours Scheduler](#business-hours-scheduler)
@@ -24,6 +24,7 @@ Two production targets from one codebase: a zero-cost free-tier deployment (Hugg
 | Component | Status | Notes |
 |---|---|---|
 | Free-tier stack | **Live** | HF Space (API) + Streamlit Cloud (frontend) + Neon + Upstash + Qdrant — deployed and health-verified by CI on every `main` push |
+| Next.js frontend | **Protected preview** | Vercel builds the `web/` directory. The production tracking branch is `main`. |
 | EC2 stack | **Hibernated** | Deprovisioned to $0; recreated by `infra/scripts/` when re-arming |
 | RDS PostgreSQL | **Hibernated** | Deleted to a final snapshot; restore when re-arming |
 | Business Hours | **Hibernated** | EventBridge schedules removed; `setup-business-hours.sh` recreates them |
@@ -32,11 +33,25 @@ Two production targets from one codebase: a zero-cost free-tier deployment (Hugg
 | Wake on Visit | **Hibernated** | `setup-wake-on-visit.sh` provisions the failover → splash → Lambda flow; `--teardown` removes it |
 | Auto-Sleep | **Hibernated** | Recreated by `schedule-sleep.sh` when re-arming |
 | Boot Deploy | **Scripted** | systemd service: `git pull + docker compose up` runs on every EC2 boot |
-| CI | **Live** | GitHub Actions: ruff lint + format check + pytest on push to `main` / `develop` |
+| CI | **Live** | Pipeline runs for PRs targeting `develop` or `main`, pushes to `main`, and manual dispatch. On `develop` the checks include a hosted-image audit, offline scoring and backend tests. |
 | CD | **Switchable** | Per-target deploys on push to `main` — see [Deploy Targets](#deploy-targets) |
 | Pre-commit | **Live** | ruff lint + format + hygiene hooks — install with `pre-commit install` |
 
 ---
+
+## Vercel web
+
+As verified on November 28, 2026, the Vercel Hobby project `deeason/ai-career-hub` is connected to `deeason7/ai-career-hub`. It builds Next.js from `web/` with Node.js 24. The owner confirmed that Production tracks `main`. Automatic assignment of production domains is off. Vercel reported successful deployments for GitHub updates to both [PR #215](https://github.com/deeason7/ai-career-hub/pull/215) and [PR #216](https://github.com/deeason7/ai-career-hub/pull/216).
+
+| Environment | What is available |
+| --- | --- |
+| Public application | [Streamlit](https://deeason-career.streamlit.app) uses the [Hugging Face API](https://deeason-careerhub.hf.space/health/warm). Either service can sleep. |
+| Vercel Preview | The [protected develop preview](https://ai-career-hub-git-develop-deeason.vercel.app) built from `49e8aed`. Anonymous visitors are redirected to Vercel sign-in. With access, the homepage and `/api/readiness` returned 200. The tracker returned 403 with `read_only_preview`. [Deployment record](https://vercel.com/deeason/ai-career-hub/BYHshckKNRq7jrWMn5Nz9NLj5FqC) |
+| Vercel Production | The [public Vercel alias](https://ai-career-hub.vercel.app) still serves an older Expo deployment. Its fallback returns HTML with HTTP 200 on API paths. The Next.js cutover is pending. The production branch at `695a753` lacks the `web/` directory. |
+
+The live API reported healthy PostgreSQL, Redis and Qdrant. It runs v4.4.3 and omits the semantic probe, so the web reports `legacy-unverified`. CI exercised sign-in, session renewal, sign-out and tracker isolation with two synthetic accounts against disposable services. [Browser integration run](https://github.com/deeason7/ai-career-hub/actions/runs/46156962312)
+
+Before enabling writes in a hosted preview, configure a separate HTTPS API and disposable data stores. Verify session rotation, account isolation and per-client rate limits through the deployed proxy. Before switching the public URL, verify the remaining Streamlit features, resume upload limits and recovery from a natural API cold start. Release through a reviewed `develop` → `main` PR. Smoke-test the staged Production build with its Production variables, record the currently assigned deployment and promote the tested build explicitly. After promotion, confirm the homepage and that `/api/readiness` returns JSON with `status: ready` and `semantic: ok`. Keep the Streamlit URL available during cutover. [Web configuration and checks](web/README.md) · [Vercel promotion](https://vercel.com/docs/deployments/promoting-a-deployment) · [Vercel rollback](https://vercel.com/docs/instant-rollback)
 
 ## Deploy Targets
 
@@ -152,7 +167,7 @@ MFA is enforced on root account and all developer IAM users. Root account has no
 
 ### Automated (preferred)
 
-Push to `main` — GitHub Actions runs automatically:
+When the AWS target is enabled, a push to `main` starts the following AWS deployment steps.
 
 1. Lint and test (Postgres service container in CI)
 2. Build `linux/amd64` images for backend and frontend
@@ -171,7 +186,7 @@ Use when GitHub Actions is unavailable or a hotfix must skip CI.
 export ECR_REGISTRY=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.us-east-1.amazonaws.com
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 
-docker build --platform linux/amd64 -t "$ECR_REGISTRY/careerhub-backend:latest" ./backend
+docker build --target legacy --platform linux/amd64 -t "$ECR_REGISTRY/careerhub-backend:latest" ./backend
 docker push "$ECR_REGISTRY/careerhub-backend:latest"
 
 docker build --platform linux/amd64 -t "$ECR_REGISTRY/careerhub-frontend:latest" ./frontend
@@ -328,7 +343,7 @@ ruff check --fix backend/    # auto-fix
 ruff format backend/         # format
 ```
 
-CI enforces both `ruff check` and `ruff format --check` on every push.
+The Pipeline checks both commands on PRs targeting `main` or `develop` and on pushes to `main`.
 
 ### pre-commit
 
@@ -400,7 +415,7 @@ requires a patched release or a separately reviewed storage migration before
 AWS can ship.
 
 
-An alternative to the AWS stack above, for a $0/month deploy: the backend runs on a Hugging Face Space (Docker SDK), the frontend on Streamlit Community Cloud, and Postgres/Redis/the vector store move to their free managed equivalents (Neon/Upstash/Qdrant Cloud). Both app hosts sleep on inactivity and cold-start in seconds — no Wake-on-Visit machinery needed, but see [Keep-warm](#keep-warm) below. This is additive documentation; it does not change how the AWS path above works.
+The live API runs on a Hugging Face Docker Space. The Streamlit client runs on Community Cloud. Neon, Upstash and Qdrant Cloud provide persistent services. Either app host can sleep between requests. See [Hosted readiness and cleanup](#hosted-readiness-and-cleanup).
 
 ### Continuous deployment — one branch, two environments
 
@@ -411,7 +426,7 @@ Both targets deploy from `main`, from the **same commit**, via `pipeline.yml`. A
 | `deploy` | `production` | AWS (ECR → SSM → EC2) |
 | `deploy-free` | `free-prod` | this HF Space (Streamlit redeploys itself from `main`) |
 
-`deploy-free` mirrors `backend/` to the Space with `huggingface_hub`, which triggers the Space's own Docker build — nothing is built in CI for the free path. It is gated by the repository variable `FREE_DEPLOY_ENABLED`, so it stays dormant until you switch it on.
+On `develop`, CI builds and audits the hosted image. On an enabled production deployment, `deploy-free` mirrors `backend/` to the Space, which builds its serving image. The job requires `FREE_DEPLOY_ENABLED=true`.
 
 **One-time setup:** create a `free-prod` GitHub Environment (Settings → Environments) with an `HF_TOKEN` secret (an HF write token; add required reviewers there for an approval gate), then set repository variable `FREE_DEPLOY_ENABLED=true` (optionally `HF_SPACE` to override the default Space id). The manual `git subtree push` below is the by-hand equivalent, for a first or one-off deploy.
 
@@ -480,4 +495,4 @@ Chose **not** to add a `.python-version` file at `frontend/` or the repo root. S
 
 ### Hosted readiness and cleanup
 
-[Keep Warm](.github/workflows/keepwarm.yml) checks API dependencies and the Streamlit runtime in separate jobs every six hours. It runs document cleanup daily at 03:00 UTC with the `free-prod` admin secret. Manual runs are read-only unless production cleanup is explicitly selected on `main`. Scheduled runs can be delayed or disabled after repository inactivity. See the [Hugging Face recovery runbook](docs/HF_API_RECOVERY.md) for diagnosing cold starts, upstream failures, and interrupted cleanup.
+The updated [Keep Warm workflow](.github/workflows/keepwarm.yml) on `develop` checks the API and Streamlit runtime separately every six hours and schedules cleanup at 03:00 UTC. A manual check on that branch with `run-cleanup=false` is read-only. The older workflow on `main` at `695a753` can run production cleanup on manual dispatch. Use the standalone readiness script for a read-only production check. Scheduled runs use the default branch and may be delayed. See the [Hugging Face recovery runbook](docs/HF_API_RECOVERY.md) for diagnosing cold starts, upstream failures, and interrupted cleanup.

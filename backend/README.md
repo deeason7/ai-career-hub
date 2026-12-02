@@ -15,12 +15,7 @@ the Hugging Face Space (Docker SDK): the Space builds `Dockerfile` and serves
 the app on port `8000`. The front-matter above is what the Space reads — it is
 ignored everywhere else.
 
-- **Run it locally / on AWS:** see the repository root `README.md` and
-  `DEPLOYMENT.md`.
-- **Configuration:** `app/core/config.py` is env-driven. The managed-provider
-  flags (`VECTOR_BACKEND`, `DB_SSLMODE`, `REDIS_SSL`, `QDRANT_*`) default to the
-  AWS-safe values, so the same image runs on AWS (flags unset) and on the
-  free-tier stack (flags set).
+The Space builds the default `hosted` Docker target, which uses Qdrant and bundles MiniLM for offline inference. Local ChromaDB and standby AWS use the `legacy` target. Configure PostgreSQL, Redis and the vector store for each environment. See `DEPLOYMENT.md` and `docs/CONFIGURATION.md` in the source repository.
 
 Health endpoints: `GET /health` (liveness) and `GET /health/warm` (deep probe
-that touches Postgres, Redis and the vector store, always `200`).
+that reports Postgres, Redis, the vector store and, on the updated image, local MiniLM inference). Inspect the response body for dependency failures.
