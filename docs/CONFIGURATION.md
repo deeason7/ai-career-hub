@@ -124,3 +124,11 @@ These are derived from the values above — you do not set them directly:
 | `USE_GROQ` | `true` when `GROQ_API_KEY` is non-empty |
 | `N8N_ENABLED` | `true` when both `N8N_WEBHOOK_URL` and `N8N_WEBHOOK_SECRET` are set |
 | `CORS_ORIGINS` | `ALLOWED_ORIGINS` split on commas |
+
+## Keepalive and cleanup
+
+Keep Warm uses `.github/scripts/readiness.py` for API/dependency and frontend runtime
+checks. Manual dispatch skips cleanup unless `run-cleanup=true`. The existing six-hour
+warm and daily 03:00 UTC cleanup schedules are unchanged. Cleanup reads `ADMIN_SECRET`
+from the `free-prod` environment without shell interpolation and never retries an
+uncertain POST automatically. See [keepalive verification](KEEPALIVE.md).

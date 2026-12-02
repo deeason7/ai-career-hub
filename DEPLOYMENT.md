@@ -465,7 +465,24 @@ Chose **not** to add a `.python-version` file at `frontend/` or the repo root. S
 
 ### Keep-warm
 
-An external scheduler should ping `GET /health/warm` roughly every 6 hours to keep both free tiers from cold-sleeping, and trigger the daily lifecycle cleanup on the same cadence as [Document Lifecycle Cleanup](#document-lifecycle-cleanup) above. The repo ships two interchangeable implementations:
+The [Keep Warm workflow](.github/workflows/keepwarm.yml) checks the API/datastores
+and actual Streamlit runtime every six hours, with a separate daily cleanup at
+03:00 UTC. Scheduled traffic does not guarantee that a provider stays awake.
+The old Cloudflare implementation was retired because its weaker checks accepted
+missing dependencies and sleeping frontend wrappers; see [monitoring notes](infra/keep-warm/README.md).
 
-- **`.github/workflows/keepwarm.yml` (default)** — GitHub Actions crons: a 6-hourly warm and the daily cleanup, with `ADMIN_SECRET` read from the `free-prod` environment; a failed run emails the repo owner. No extra accounts. Caveats: schedules only fire from the default branch, run with some jitter, and GitHub pauses them after ~60 days without repo activity (it emails a warning first).
-- **`infra/keep-warm/` (alternative)** — an equivalent Cloudflare Worker (exact cron timing + optional Discord alerting) for when Actions scheduling isn't wanted — see its `README.md`.
+Manual dispatch is read-only unless `run-cleanup=true` is explicitly selected.
+Cleanup takes `ADMIN_SECRET` from the `free-prod` environment, rejects redirects,
+validates counts and sends one POST without automatic retries. No secret or raw
+provider body is written to the workflow log.
+
+The canonical [readiness checker](.github/scripts/readiness.py) follows redirects
+with cookies, requires API dependency health, and verifies Streamlit viewer state
+and runtime `200 ok`. Only scheduled compatibility checks may permit a missing
+semantic field from independently confirmed v4.4.3, with an explicit warning.
+Patch releases must expose the semantic field; strict release validation cannot
+use that legacy exception. A sleeping frontend requires the normal viewer wake.
+
+Schedules run from the default branch and can be delayed or disabled by GitHub.
+Publishing or testing another branch does not activate its schedule. See the
+[diagnosis, regression checks and verified runs](docs/KEEPALIVE.md).

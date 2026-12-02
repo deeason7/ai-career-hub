@@ -1,4 +1,4 @@
-.PHONY: up down test lint build logs shell evals
+.PHONY: up down test test-probes lint build logs shell evals
 
 # Start all services (db, redis, ollama, api, frontend, nginx)
 up:
@@ -33,3 +33,7 @@ shell:
 # model, so the first run downloads ~80MB.
 evals:
 	docker compose run --rm --no-deps test python -m evals.runner
+
+# Read-only monitoring and cleanup-client regression tests.
+test-probes:
+	python3 -m unittest discover -s .github/scripts/tests -v

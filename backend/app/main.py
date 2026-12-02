@@ -238,14 +238,7 @@ async def health():
 @app.get("/health/warm", tags=["Health"])
 @rate_limit("30/minute")
 async def health_warm(request: Request):
-    """Touch the DB, cache and vector store with one cheap call each.
-
-    A scheduled cron hits this on a short interval so the managed free-tier
-    backends (which suspend after a few minutes idle) never see a cold start
-    on a real user request. The response body carries per-dependency status
-    instead of a 5xx so a single degraded backend doesn't make the probe
-    itself look down.
-    """
+    """Probe storage and semantic inference without blocking the event loop."""
     from sqlalchemy import text
 
     db_state = {"status": "ok", "detail": None}
@@ -253,7 +246,8 @@ async def health_warm(request: Request):
         async with async_engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
     except Exception as exc:
-        db_state = {"status": "down", "detail": f"{type(exc).__name__}: {exc}"}
+        logger.exception("Database warm probe failed")
+        db_state = {"status": "down", "detail": type(exc).__name__}
 
     # The task-state module already keeps a lazily-created async client around
     # for polling job progress — reuse it rather than opening a second pool
@@ -267,21 +261,36 @@ async def health_warm(request: Request):
             await redis_client.ping()
             redis_state = {"status": "ok", "detail": None}
     except Exception as exc:
-        # Carry the exception like the vector block does — a bare "down" made
-        # the 07-05 blip undiagnosable from the probe body alone.
-        redis_state = {"status": "down", "detail": f"{type(exc).__name__}: {exc}"}
+        # Provider messages stay in server logs; this endpoint is public.
+        logger.exception("Redis warm probe failed")
+        redis_state = {"status": "down", "detail": type(exc).__name__}
 
     try:
         from app.services.embedding_service import vector_healthcheck
 
-        vector_state = vector_healthcheck()
+        vector_result = await asyncio.to_thread(vector_healthcheck)
+        backend = vector_result.get("backend")
+        ready = vector_result.get("status") == "ok"
+        # Older vector adapters return raw provider messages in detail.
+        vector_state = {
+            "backend": backend if backend in ("chroma", "qdrant") else "unknown",
+            "status": "ok" if ready else "down",
+            "detail": None if ready else "VectorHealthError",
+        }
     except Exception as exc:
-        vector_state = {"backend": "unknown", "status": "down", "detail": str(exc)}
+        logger.exception("Vector warm probe failed")
+        vector_state = {"backend": "unknown", "status": "down", "detail": type(exc).__name__}
 
+    from app.services.ats_scorer import semantic_healthcheck
+
+    semantic_state = await asyncio.to_thread(semantic_healthcheck)
+
+    # Body signals distinguish dependency failures from endpoint reachability.
     return {
         "api": "ok",
         "db": db_state,
         "redis": redis_state,
         "vector": vector_state,
+        "semantic": semantic_state,
         "ts": int(time.time()),
     }

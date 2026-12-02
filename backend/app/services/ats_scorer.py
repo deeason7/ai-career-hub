@@ -1,6 +1,7 @@
 """Hybrid ATS scorer: 50% semantic similarity, 30% keyword match, 20% structure heuristics."""
 
 import logging
+import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -20,6 +21,22 @@ def _get_model() -> Any:
 
     logger.info("Loading sentence-transformers model: %s", MODEL_NAME)
     return SentenceTransformer(MODEL_NAME)
+
+
+def semantic_healthcheck() -> dict[str, str | None]:
+    """Exercise the shared encoder before reporting semantic readiness."""
+    try:
+        embedding = _get_model().encode(["Career Hub readiness probe"], show_progress_bar=False)[0]
+        if (
+            len(embedding) != 384
+            or not all(math.isfinite(float(value)) for value in embedding)
+            or not any(float(value) != 0 for value in embedding)
+        ):
+            raise ValueError("Invalid embedding from semantic model")
+    except Exception as exc:
+        logger.exception("Semantic model readiness failed")
+        return {"status": "down", "model": MODEL_NAME, "detail": type(exc).__name__}
+    return {"status": "ok", "model": MODEL_NAME, "detail": None}
 
 
 # --- Constants ---

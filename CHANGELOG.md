@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Verify actual Streamlit runtime and API dependency health with cookie-aware,
+  bounded probes; retain HTTP status separately from transport failures.
+- Expose semantic inference health and keep public dependency errors redacted.
+- Keep frontend verification independent of API failures and make manual monitoring
+  read-only by default; retire the weaker duplicate keep-warm worker.
+- Pass cleanup credentials through the environment and validate one-shot responses
+  without logging raw provider bodies or following redirects.
+
+
 ## [4.4.3] - 2026-08-22
 
 ### Added

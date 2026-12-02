@@ -1,0 +1,30 @@
+name: Keepalive Tests
+
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - .github/scripts/readiness.py
+      - .github/scripts/lifecycle.py
+      - .github/scripts/tests/**
+      - .github/workflows/keepwarm.yml
+      - .github/workflows/keepalive-tests.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probes:
+    name: Probe regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Check healthy and failing HTTP transactions
+        env:
+          CAREERHUB_REQUIRE_NETWORK_TESTS: "1"
+        run: python -m unittest discover -s .github/scripts/tests -v
