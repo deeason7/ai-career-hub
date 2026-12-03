@@ -40,9 +40,10 @@ def test_broken_bundle_does_not_fall_back_to_a_download(monkeypatch, model_const
     model_constructor.assert_called_once_with("/missing/model", local_files_only=True)
 
 
-def test_semantic_probe_exercises_inference(monkeypatch):
+@pytest.mark.parametrize("embedding", [[1.0] * 384, [0.0] * 383 + [0.1]])
+def test_semantic_probe_exercises_inference(monkeypatch, embedding):
     model = Mock()
-    model.encode.return_value = [[1.0] * 384]
+    model.encode.return_value = [embedding]
     monkeypatch.setattr(scorer, "_get_model", lambda: model)
     assert scorer.semantic_healthcheck() == {
         "status": "ok",
@@ -53,7 +54,8 @@ def test_semantic_probe_exercises_inference(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "embedding", [[], [1.0], [0.0] * 384, [float("nan")] * 384, [float("inf")] * 384]
+    "embedding",
+    [[], [1.0], [0.0] * 384, [float("nan")] * 384, [float("inf")] * 384, ["invalid"] * 384, None],
 )
 def test_semantic_probe_rejects_unusable_embeddings(monkeypatch, embedding):
     model = Mock()
@@ -66,6 +68,23 @@ def test_semantic_probe_does_not_expose_exception_contents(monkeypatch):
     monkeypatch.setattr(scorer, "_get_model", Mock(side_effect=OSError("private runtime path")))
     state = scorer.semantic_healthcheck()
     assert state["detail"] == "OSError"
+    assert "private" not in str(state)
+
+
+def test_empty_inference_batch_fails_readiness(monkeypatch):
+    model = Mock()
+    model.encode.return_value = []
+    monkeypatch.setattr(scorer, "_get_model", lambda: model)
+    assert scorer.semantic_healthcheck()["detail"] == "IndexError"
+
+
+def test_inference_error_is_redacted(monkeypatch):
+    model = Mock()
+    model.encode.side_effect = RuntimeError("private provider secret")
+    monkeypatch.setattr(scorer, "_get_model", lambda: model)
+    state = scorer.semantic_healthcheck()
+    assert state["status"] == "down"
+    assert state["detail"] == "RuntimeError"
     assert "private" not in str(state)
 
 
