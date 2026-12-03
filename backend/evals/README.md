@@ -1,12 +1,20 @@
-# Evals
+# Scoring evaluations
 
-Offline measurement of the scoring and generation paths. These are **not** unit tests.
-A unit test asks whether the code does what it was written to do; an eval asks whether
-the *system* — model included — still behaves the way the product promises. The two
-fail for different reasons and are run at different times, so they live apart.
-On `develop`, the required Pipeline runs the ATS suite offline in the hosted API
-image and runs the backend tests on PRs. The separate manual Evals workflow publishes
-a downloadable scorecard.
+[Project home](../../README.md) · [Product measurements](../../docs/PRODUCT.md#measuring-user-value) · [Verified status](../../docs/PROJECT_STATUS.md)
+
+**Does the match score still behave sensibly when the real model runs?**
+
+This suite checks the ATS scoring path against 20 synthetic résumé/job pairs.
+Unit tests catch implementation regressions; these evaluations exercise the model's
+ranking and consistency. Generation-quality and human-judge calibration suites
+remain planned work.
+
+**Latest verification: 7/7 gates passed on 2026-12-03** in the hosted image with
+networking disabled ([PR #221](https://github.com/deeason7/ai-career-hub/pull/221)).
+The separate [evaluation run](https://github.com/deeason7/ai-career-hub/actions/runs/47129863451)
+also verified the updated cache and artifact actions. The numeric table below is
+the dated October baseline; do not compare runtime versions without a fresh report. See [measured baseline](#measured-baseline)
+for the scores and [measurement limits](#measurement-limits) for their scope.
 
 ## Running
 
@@ -16,10 +24,26 @@ python -m evals.runner --suite ats-sanity --json scorecard.json   # from backend
 ```
 
 The runner prints a markdown scorecard and exits non-zero when a **gating** check
-fails. `--no-fail` reports without the non-zero exit. The `Evals` GitHub workflow runs
-the same suite on dispatch and publishes a summary and JSON artifact. Enable
-`fail_on_regression` to fail the job when a gating check fails. Report-only runs
-still fail if the runner crashes or the JSON artifact is missing.
+fails. `--no-fail` reports without the non-zero exit. The required Pipeline runs the suite in the hosted image. The `Evals` GitHub workflow runs
+the same command on dispatch, fails on gating regressions by default, and publishes
+the scorecard to the run summary. Turn off `fail_on_regression` explicitly for a
+measurement-only run.
+
+### Verify the packaged production model
+
+From the repository root:
+
+```bash
+docker build --target hosted --platform linux/amd64 -t careerhub-api:eval ./backend
+docker run --rm --platform linux/amd64 --network none \
+  -e HF_HUB_OFFLINE=1 -e TRANSFORMERS_OFFLINE=1 \
+  careerhub-api:eval python -m evals.runner
+```
+
+The build downloads dependencies and model weights; the evaluation container then
+runs without network access. This verifies the saved model artifact instead of
+relying on the developer's cache or an on-demand runtime download. It does not test
+hosted availability or a real applicant's preparation time.
 
 ## The corpus
 
@@ -28,13 +52,14 @@ still fail if the runner crashes or the JSON artifact is missing.
 
 | relation | meaning |
 |---|---|
-| `strong` | the resume is a real candidate for the job |
-| `related` | same broad field, wrong role — the genuinely hard case |
+| `strong` | the synthetic resume closely matches the posting's requirements |
+| `related` | same broad field, wrong role |
 | `weak` | different discipline, or out of domain entirely |
 
 The resumes are written to be structurally comparable — every one has a summary,
-skills, experience, education, projects and certifications section, and all clear the
-scorer's 200-word floor. That is deliberate: structure is held constant so that a
+skills, experience, education, projects and certifications section, and all exceed
+200 words. Length currently affects recommendations, not the numeric structure score.
+Structure is held constant so that a
 difference in score is attributable to content rather than to formatting. One job
 (`warehouse_associate`) is an out-of-domain control that every resume should score
 poorly against.
@@ -59,8 +84,11 @@ yet expected to hold.
 
 ## Measured baseline
 
-`all-MiniLM-L6-v2` over the twenty pairs. Every figure below reproduced identically
-across runs:
+Originally recorded **2026-08-21**, then reproduced on **October 27, 28 and 29, 2026**
+using fresh production `linux/amd64` images with networking disabled. The latest run
+used commit `6398697`, including PyJWT 2.15.0 and LangGraph 1.2.14 / SDK 0.4.6.
+All seven gates passed over the same twenty pairs with the packaged `all-MiniLM-L6-v2` model. These are
+controlled offline results, not deployed availability or a hiring prediction.
 
 | check | measured | bar | |
 |---|---|---|:--:|
@@ -81,8 +109,8 @@ without letting a real regression through.
 
 `boilerplate_invariance` was not calibrated — it was fixed. The check asserts a promise
 the product already makes, and on the first run the scorer missed it by 3.5 points.
-`_strip_boilerplate` drops EEO and benefits text before keyword matching and does that
-job perfectly: measured across all twenty pairs the keyword channel moved 0.00 points.
+`_strip_boilerplate` drops EEO and benefits text before keyword matching and produced zero drift
+in this corpus: across all twenty pairs the keyword channel moved 0.00 points.
 But `_score_semantic` was handed the raw posting, so the whole 3.5 points came from the
 channel carrying half the composite — a candidate's score moved with the length of an
 employer's legal boilerplate. Both channels now score the stripped posting, the measured
@@ -103,3 +131,15 @@ Write a module exposing `SUITE: str` and `run(...) -> Scorecard`, then register 
 default, the way `ats_sanity.run` accepts `score_fn` — that keeps the checks testable
 without loading a model, and `tests/test_evals.py` uses it to prove each check fails on
 the regression it is meant to catch.
+
+## Measurement limits
+
+- Four synthetic resumes are a small controlled corpus, not a representative sample
+  of job seekers. The thresholds were calibrated on this same corpus.
+- Identical resume structure isolates content relevance but leaves the structure
+  component untested. Add controlled missing-section examples before reporting
+  structure quality.
+- Passing these checks does not establish compatibility with an employer's ATS,
+  factual accuracy of generated letters, hiring success, or time saved.
+- Preserve the scorecard, date, corpus revision and model/runtime configuration when
+  comparing a new run. Product outcomes need a separate task-completion study.

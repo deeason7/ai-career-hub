@@ -7,9 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
 - Added the protected Next.js preview, same-origin session and tracker routes, bounded API wake retries and a two-account browser integration check. [PR #217](https://github.com/deeason7/ai-career-hub/pull/217)
 - Added independent API and Streamlit runtime checks and explicit manual cleanup controls for the next production release. [PR #218](https://github.com/deeason7/ai-career-hub/pull/218)
 - Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
+
+### Fixed
+- Update LangGraph to 1.2.14 and its SDK to 0.4.6 for upstream authorization-filter and remote-streaming path fixes; verify graph/task regressions, installed production versions and offline scoring in Docker.
+- Update PyJWT to 2.15.0 so deeply nested token headers are rejected through the normal invalid-credential path; add access/refresh and HTTP rejection regressions, verified in the full PostgreSQL-backed Docker suite.
+- Frontend API-configuration smoke tests load an isolated module so cached imports cannot make results depend on test order or the configured host URL.
+- Preserve the rotated refresh cookie in the frontend so repeated silent renewal does not reuse a revoked token.
+- Public dependency health failures expose exception classes instead of connection details; local Compose ports bind to localhost and AWS Compose requires a nonempty Redis password, loaded consistently by deploy, rollback and boot commands.
+- Deployment and keep-warm probes check the actual Streamlit runtime and semantic encoder, catching sleeping hosting pages and degraded ATS scoring that previously passed health checks.
+- Production images export the embedding model to an explicit local directory and verify offline inference as the serving user during the build.
+- A valid zero semantic similarity retains the normal scoring weights. Job Match and Quick Apply display the weights actually used and explain when scoring falls back to keywords and structure.
+- Temporary profile and token-refresh failures preserve the sign-in session and offer a retry instead of clearing credentials or crashing startup.
+- Job descriptions are sanitized before cover-letter QA review, matching the generation path.
+
+### Changed
+- Add a dated dependency review, distinguish the tested package inventory from GitHub's default-branch alerts, and prioritize remaining security remediation before release.
+- Refresh all six README guides with a product overview, sample application walkthrough, verified setup commands, and clearer navigation. Document the optional Cloudflare scheduler's limited health checks and separate branch publication from deployment.
+- Product-first documentation now separates fit review, saved applications and tracking, with a housekeeping checkpoint and an evidence-driven refactoring plan. API polling and retention documentation match the current implementation.
+- Remove unused frontend PDF/DOCX parsers and redundant source scaffolding; align hooks and tooling pins.
+- CI checks local documentation links, heading anchors and five release markers. Release preparation validates all edits before writing and keeps only the latest summary in README.
+- Frontend tests now run in CI and gate both deployment targets alongside backend tests.
+- The evaluation workflow fails on calibrated scoring regressions by default; measurement-only runs remain opt-in.
+- Hosting, privacy, deployment and project-status documentation reflects the active managed-provider stack and separates measured outcomes from unverified claims.
 
 ## [4.4.3] - 2026-08-22
 
@@ -17,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An offline evaluation harness (`backend/evals/`) measures the ATS scorer against a labeled corpus of resume/job pairs — ranking separation, monotonicity when a required skill is added, invariance to presentation changes, and a check that the semantic channel is active. `make evals` prints a scorecard; the `Evals` workflow runs the same suite on dispatch.
 
 ### Fixed
-- The semantic component of the ATS score now loads reliably in the hosted deployment. The image pins the sentence-transformers cache to a path it owns rather than depending on `HOME`, and ships the model weights, so scoring no longer waits on a runtime download.
+- The image pins the sentence-transformers cache to a writable path and includes the model weights. Local image checks passed, but the post-release hosted smoke still reported keyword-only fallback; production semantic-model loading remained unresolved.
 - Recruiting boilerplate no longer affects a score. EEO statements and benefits lists were stripped before keyword matching but not before semantic scoring; both channels now score the same cleaned posting.
 
 ## [4.4.2] - 2026-08-21
