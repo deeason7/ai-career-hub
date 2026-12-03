@@ -1,0 +1,75 @@
+# Disposable API for a protected Vercel Preview smoke test.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: preview
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: preview
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "preview", "-d", "preview"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  qdrant:
+    image: qdrant/qdrant:v1.18.0
+    tmpfs:
+      - /qdrant/storage
+
+  api:
+    build:
+      context: ./backend
+      target: hosted
+    environment:
+      POSTGRES_SERVER: db
+      POSTGRES_DB: preview
+      POSTGRES_USER: preview
+      POSTGRES_PASSWORD: preview
+      REDIS_HOST: redis
+      QDRANT_URL: http://qdrant:6333
+      SECRET_KEY: ${PREVIEW_SIGNING_KEY:?Generate a disposable preview signing key}
+      CAREER_HUB_PROXY_KEY: ${CAREER_HUB_PROXY_KEY:-}
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+      PRODUCTION: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  gateway:
+    image: nginx:1.30.8-alpine
+    environment:
+      CAREER_HUB_PREVIEW_API_TOKEN: ${CAREER_HUB_PREVIEW_API_TOKEN:?Generate a disposable preview gateway token}
+      NGINX_ENVSUBST_FILTER: ^CAREER_HUB_PREVIEW_API_TOKEN$
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if ! printf '%s\n' "$$CAREER_HUB_PREVIEW_API_TOKEN" | grep -Eq '^[a-f0-9]{64}$$' || [ "$${#CAREER_HUB_PREVIEW_API_TOKEN}" -ne 64 ]; then
+          echo 'Generate the preview gateway token with openssl rand -hex 32.' >&2
+          exit 1
+        fi
+        exec /docker-entrypoint.sh nginx -g 'daemon off;'
+    volumes:
+      - ./nginx/preview.conf.template:/etc/nginx/templates/preview.conf.template:ro
+    ports:
+      - 127.0.0.1:18000:8080
+    depends_on:
+      - api

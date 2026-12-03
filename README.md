@@ -15,10 +15,10 @@ Upload your resume, score it against job descriptions, generate honest cover let
 
 | Service | URL |
 |---|---|
-| **Application** | https://deeason-career.streamlit.app |
+| **Public application (Streamlit)** | https://deeason-career.streamlit.app |
 | **API health** | https://deeason-careerhub.hf.space/health/warm |
 
-> Runs entirely on managed free tiers (Streamlit Community Cloud + Hugging Face Spaces + Neon + Upstash + Qdrant Cloud) — a $0/month production footprint, selected purely by environment config.
+The [protected Next.js preview on Vercel Hobby](https://ai-career-hub-git-develop-deeason.vercel.app) shows the landing page and checks API readiness. Account and tracker routes are disabled against the live API. The public Next.js launch is pending. [Deployment status and release gates](./DEPLOYMENT.md#vercel-web)
 
 The same commit also targets a fully scripted **AWS deployment** (EC2 + RDS in a private VPC, ECR images, SSM-driven deploys, wake-on-visit cold starts, business-hours scheduling). That environment is currently **hibernated at zero cost**: every resource is recreated by [`infra/scripts/`](./infra/scripts), and the deploy pipeline re-arms with a single repository variable — see [DEPLOYMENT.md](./DEPLOYMENT.md).
 
@@ -92,7 +92,7 @@ FastAPI + Postgres + Redis + vector stack onto HF Spaces, Neon, Upstash, and Qdr
 **QA review** runs a second LLM pass scoring honesty and tone — auto-regenerates if below threshold.
 **Structured output** via `instructor` + Pydantic v2 — all LLM responses validated before persisting.
 **ATS scoring** uses `sentence-transformers` `all-MiniLM-L6-v2` (80 MB, CPU, cached via `lru_cache`).
-**Secrets** pulled from AWS SSM Parameter Store at deploy time. Zero secrets in source code or git history.
+The live API reads secrets from Hugging Face Spaces. The standby AWS deployment retrieves SecureString values from SSM Parameter Store.
 **Deployments** are fully automated — a push to `main` runs GitHub Actions, and each target (AWS, free tier) deploys only when its repository-variable switch is armed.
 
 ---
@@ -116,11 +116,11 @@ FastAPI + Postgres + Redis + vector stack onto HF Spaces, Neon, Upstash, and Qdr
 | **LLM Output Validation** | `instructor` enforces Pydantic v2 contracts — retries up to 3× on validation failure |
 | **Prompt Injection Guard** | Job descriptions stripped of fenced code blocks, chat-template tokens, and override phrases before any LLM call — on both the local and n8n dispatch paths |
 | **Webhook Auth** | n8n callback endpoint authenticated via shared secret header |
-| **IAM Least Privilege** | Custom scoped policies — no wildcards, no unused permissions |
-| **EC2 IMDS** | IMDSv2 required — instance metadata not accessible via SSRF |
-| **Secrets Management** | AWS SSM Parameter Store — SecureString for all sensitive values |
-| **Audit Logs** | CloudWatch 30-day retention on all container logs |
-| **Cost Controls** | Daily budget alerting + Lambda auto-stop at spend threshold |
+| **AWS standby IAM** | Custom scoped policies — no wildcards, no unused permissions |
+| **AWS standby EC2 IMDS** | IMDSv2 required — instance metadata not accessible via SSRF |
+| **Secrets Management** | Hugging Face Space secrets for the live API and GitHub environment secrets for deployment |
+| **Audit Logs** | PostgreSQL records application audit events. The AWS standby configuration sends container logs to CloudWatch. |
+| **AWS standby cost controls** | Daily budget alerting + Lambda auto-stop at spend threshold |
 | **Dependency Scanning** | `pip-audit` in CI + Dependabot for weekly pip + monthly GitHub Actions updates |
 
 ---
@@ -130,22 +130,22 @@ FastAPI + Postgres + Redis + vector stack onto HF Spaces, Neon, Upstash, and Qdr
 | Layer | Technology |
 |---|---|
 | **Backend API** | FastAPI · SQLModel · Alembic · Python 3.11 |
-| **Database** | AWS RDS PostgreSQL 16 (private VPC) |
-| **Cache / Rate Limiting** | Redis 7 (Docker, local to EC2) |
-| **AI / LLM** | Groq API (LLaMA 3.1 8B Instant) — cloud; Ollama (local dev) |
+| **Database** | Neon PostgreSQL (RDS on AWS standby) |
+| **Cache / Rate Limiting** | Upstash Redis (Docker Redis on AWS standby) |
+| **AI / LLM** | Groq API (default `openai/gpt-oss-20b`), Ollama locally |
 | **Structured Output** | `instructor` + Pydantic v2 |
 | **AI QA** | AI-as-a-Judge reviewer — honesty/tone scoring with auto-regeneration |
 | **Semantic NLP** | `sentence-transformers` — `all-MiniLM-L6-v2` |
-| **RAG Pipeline** | ChromaDB (persistent, per-user collections) · FAISS fallback · LangChain · `all-MiniLM-L6-v2` embeddings |
+| **RAG Pipeline** | Hosted Qdrant Cloud with per-user filters · ChromaDB and FAISS in the legacy image · LangChain · `all-MiniLM-L6-v2` embeddings |
 | **Orchestration** | n8n Cloud (optional webhook-based) — fallback to `BackgroundTasks` |
 | **PDF Generation** | `reportlab` — server-side, no headless browser |
 | **Web Scraping** | `httpx.AsyncClient` + `beautifulsoup4` |
-| **Frontend** | Streamlit |
-| **Infrastructure** | AWS EC2 · RDS · ECR · Nginx · Docker Compose |
-| **Serverless** | AWS Lambda · API Gateway · S3 · CloudFront · Route 53 failover |
-| **Scheduling** | EventBridge Scheduler — business-hours start/stop + 90-min idle auto-stop |
-| **Observability** | Sentry · AWS CloudWatch (awslogs driver on all containers) |
-| **CI/CD** | GitHub Actions — lint + test + build + ECR push + SSM deploy |
+| **Frontend** | Streamlit in production · Next.js on Vercel in protected preview |
+| **Infrastructure** | Hugging Face Spaces for the API · AWS standby uses EC2 · RDS · ECR · Nginx · Docker Compose |
+| **AWS standby serverless** | AWS Lambda · API Gateway · S3 · CloudFront · Route 53 failover |
+| **AWS standby scheduling** | EventBridge Scheduler — business-hours start/stop + 90-min idle auto-stop |
+| **Observability** | Optional Sentry · CloudWatch on AWS standby |
+| **CI/CD** | GitHub Actions for API validation and release · Vercel Git previews · ECR and SSM for AWS standby |
 | **Code Quality** | ruff (E/F/W/I/B/UP rules) · pre-commit hooks |
 
 ---
@@ -192,11 +192,13 @@ FastAPI + Postgres + Redis + vector stack onto HF Spaces, Neon, Upstash, and Qdr
 | POST | `/api/v1/admin/lifecycle/run` | Secret header | — | Trigger document cleanup |
 | PUT | `/api/v1/webhooks/n8n/cover-letters/{id}/callback` | Webhook secret | — | n8n result callback |
 | GET | `/health` | — | — | Liveness check |
-| GET | `/health/warm` | — | — | Deep warm-up probe (DB + Redis + vector); always `200` with per-dependency status |
+| GET | `/health/warm` | — | — | Probe body reports database, Redis and vector health. The updated image also reports MiniLM inference. |
 
 ---
 
 ## Environment Variables
+
+See the [configuration reference](./docs/CONFIGURATION.md) for hosted datastore settings and Vercel environment variables.
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
@@ -316,7 +318,9 @@ cd backend && pytest tests/ -v --tb=short
 
 Test coverage: auth, resume upload, ATS scoring, job tracker CRUD, LLM schema validation, instructor client, QA service review logic, n8n webhook callback.
 
-> Rate limiting is automatically disabled in CI via `TESTING=true`.
+The [web test instructions](./web/README.md) cover the Node.js build, proxy checks and Chrome integration against a disposable API.
+
+> Backend unit tests use `TESTING=true` to disable rate limiting.
 
 ---
 
@@ -471,7 +475,7 @@ Off-Hours:
 | [Architecture Decisions](./docs/adr/) | The reasoning behind the load-bearing design choices (ADRs) |
 | [Changelog](./CHANGELOG.md) | Complete release history |
 | [Contributing](./CONTRIBUTING.md) · [Security](./SECURITY.md) | Workflow, conventions, and the security policy |
-| [Deployment](./DEPLOYMENT.md) · [Infrastructure](./INFRASTRUCTURE.md) | AWS topology, CI/CD, and the cost model |
+| [Deployment](./DEPLOYMENT.md) · [Infrastructure](./INFRASTRUCTURE.md) | Current hosting, Vercel release gates, CI/CD and the standby AWS topology |
 
 ---
 
@@ -500,9 +504,11 @@ AI-generated content is not professional career advice. Always review outputs be
 
 ## Privacy Notice
 
+The public app uses Streamlit Community Cloud, Hugging Face Spaces, Neon, Upstash and Qdrant Cloud. Vercel handles preview sign-in and serves the Next.js preview. Groq processes requests that use cloud AI inference.
+
 | Platform | Role | Privacy Policy |
 |---|---|---|
-| AWS EC2 / RDS | Compute and database | [aws.amazon.com/privacy](https://aws.amazon.com/privacy/) |
+| AWS EC2 / RDS (standby) | Compute and database when enabled | [aws.amazon.com/privacy](https://aws.amazon.com/privacy/) |
 | Groq | AI inference | [groq.com/privacy-policy](https://groq.com/privacy-policy/) |
 
 **What is stored:** Account email (hashed password), full name, extracted resume text, cover letters, ATS scores, application records.

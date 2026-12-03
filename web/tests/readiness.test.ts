@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleApi } from "../lib/api-proxy.ts";
+import { previewTokenHeader } from "../lib/preview.ts";
 import { createReadinessProbe } from "../lib/readiness.ts";
 import { waitForApi } from "../lib/recovery.ts";
 import type { RecoveryState } from "../lib/recovery.ts";
@@ -90,6 +91,33 @@ test("readiness route reports missing configuration without using a fallback API
   assert.deepEqual(await result.json(), { status: "misconfigured" });
 });
 
+test("production readiness requires FastAPI to verify its client signature", async () => {
+  const request = new Request("https://web.example/api/readiness", {
+    headers: { "x-vercel-forwarded-for": "192.0.2.15" },
+  });
+  const env = {
+    VERCEL: "1", VERCEL_ENV: "production", CAREER_HUB_API_ORIGIN: "https://signed-backend.example",
+    CAREER_HUB_WEB_ORIGIN: "https://production.example", CAREER_HUB_PROXY_KEY: "12".repeat(32),
+  };
+  const unconfigured = await handleApi(request, ["readiness"], {
+    ...env, CAREER_HUB_WEB_ORIGIN: undefined, VERCEL_URL: "staged-deploy.example",
+  }, async () => assert.fail("Missing production origin should block the probe"));
+  assert.equal(unconfigured.status, 503);
+  assert.deepEqual(await unconfigured.json(), { status: "misconfigured" });
+  for (const verdict of ["unverified", "ok"]) {
+    const send: typeof fetch = (url, options) => {
+      const isWarm = String(url).endsWith("/health/warm");
+      assert.equal(new Headers(options?.headers).has("x-careerhub-proxy-client"), isWarm);
+      return fakeHealth({ ...healthy, web_proxy: verdict })(url, options);
+    };
+    const response = await handleApi(request, ["readiness"], env, send);
+    assert.equal(response.status, verdict === "ok" ? 200 : 503);
+    assert.deepEqual(await response.json(), verdict === "ok"
+      ? { status: "ready", semantic: "ok" }
+      : { status: "misconfigured" });
+  }
+});
+
 test("client waits through cold and degraded states using only readiness reads", async () => {
   const states: RecoveryState[] = [];
   const responses = [
@@ -142,8 +170,29 @@ test("the read-only hosted preview verifies the actual Qdrant backend", async ()
     const inspect = fakeHealth({ ...healthy, vector: { status: "ok", backend } });
     const result = await handleApi(request, ["readiness"], env, (url, init) => {
       assert.equal(new URL(String(url)).origin, env.CAREER_HUB_API_ORIGIN);
+      assert.equal(new Headers(init?.headers).has(previewTokenHeader), false);
       return inspect(url, init);
     });
     assert.equal(result.status, status);
   }
+});
+
+test("writable preview probes the isolated gateway with the server token", async () => {
+  const request = new Request("https://preview.example/api/readiness", {
+    headers: { [previewTokenHeader]: "untrusted" },
+  });
+  const env = {
+    VERCEL_ENV: "preview", VERCEL: "1",
+    CAREER_HUB_API_ORIGIN: "https://production-api.example",
+    CAREER_HUB_PREVIEW_API_ORIGIN: "https://staging-api.example",
+    CAREER_HUB_PREVIEW_API_TOKEN: "f".repeat(64),
+  };
+  const inspect = fakeHealth(healthy);
+  const result = await handleApi(request, ["readiness"], env, (url, init) => {
+    assert.equal(new URL(String(url)).origin, env.CAREER_HUB_PREVIEW_API_ORIGIN);
+    assert.equal(new Headers(init?.headers).get(previewTokenHeader), env.CAREER_HUB_PREVIEW_API_TOKEN);
+    return inspect(url, init);
+  });
+  assert.deepEqual(await result.json(), { status: "ready", semantic: "ok" });
+  assert.equal(result.headers.has(previewTokenHeader), false);
 });

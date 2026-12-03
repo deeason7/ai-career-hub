@@ -14,31 +14,20 @@ load-bearing choices, see the [Architecture Decision Records](./adr/).
 
 ```mermaid
 flowchart TB
-    user([User / Recruiter])
-    user -->|HTTPS| dns{{Route 53 health check}}
-    dns -->|EC2 healthy| nginx
-    dns -.->|EC2 asleep| wake[CloudFront → S3 wake page<br/>Lambda boots EC2 + RDS ~90s]
-    wake -.->|redirect once warm| nginx
-
-    subgraph ec2[AWS EC2 t3.small]
-        nginx[nginx · HTTPS termination]
-        nginx --> fe[Streamlit frontend :8501]
-        nginx --> api[FastAPI :8000]
-        fe --> api
-        api --> redis[(Redis 7<br/>rate limits · token revocation · task state)]
-    end
-
-    api --> rds[(RDS PostgreSQL 16<br/>private VPC subnet)]
-    api --> chroma[(Vector store<br/>ChromaDB default · Qdrant Cloud option)]
-    api -->|USE_GROQ| groq[Groq · LLaMA 3.1 8B Instant]
-    api -.->|local dev| ollama[Ollama · llama3.2:3b]
-    api -.->|optional| n8n[n8n Cloud]
+    user([Public visitor]) --> streamlit[Streamlit Community Cloud]
+    tester([Authorized preview visitor]) --> vercel[Next.js on Vercel]
+    streamlit --> api[FastAPI on Hugging Face Spaces]
+    vercel -->|Readiness only| api
+    api --> db[(Neon PostgreSQL)]
+    api --> redis[(Upstash Redis)]
+    api --> vectors[(Qdrant Cloud)]
+    api --> groq[Groq inference]
+    api -.->|Optional| n8n[n8n Cloud]
 ```
 
-The application is a single EC2 instance running the stack under Docker Compose behind nginx, with
-PostgreSQL on RDS in a private subnet. To control cost, the instance runs during business hours and
-otherwise sleeps; a Route 53 health check fails over to a CloudFront/S3 wake page that boots the instance
-on visit (~90s cold start). Infrastructure detail lives in [INFRASTRUCTURE.md](../INFRASTRUCTURE.md).
+The public client uses the live API for user operations. The protected Vercel preview permits readiness checks against that API. A writable preview requires a separate backend with disposable data. The Next.js server stores tokens in HttpOnly cookies and forwards permitted requests to FastAPI. [Web configuration](../web/README.md) · [Deployment status](../DEPLOYMENT.md#vercel-web)
+
+The standby AWS deployment uses EC2, nginx and RDS with a scripted wake-on-visit path. [AWS infrastructure](../INFRASTRUCTURE.md)
 
 ---
 
@@ -174,7 +163,7 @@ service, so the whole process holds a single copy in memory.
 ## Retrieval (RAG)
 
 The embedding service (`services/embedding_service.py`) sits behind a small **`VectorStore` abstraction**
-with two interchangeable backends, selected by `VECTOR_BACKEND`. The default is a **persistent per-user
+with two interchangeable backends, selected by `VECTOR_BACKEND`. The hosted image defaults to Qdrant. The local and AWS legacy image defaults to a **persistent per-user
 ChromaDB collection** (falling back to an ephemeral FAISS index if ChromaDB is unavailable); `qdrant`
 selects **Qdrant Cloud** instead — one shared collection with a mandatory per-user payload filter and
 deterministic (uuid5) point ids, so re-embedding the same chunk is idempotent. That option exists because

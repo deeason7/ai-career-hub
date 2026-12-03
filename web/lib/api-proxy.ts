@@ -1,4 +1,5 @@
-import { readinessOnlyPreview } from "./preview.ts";
+import { PROXY_CLIENT_HEADER, signProxyClient } from "./client-rate-limit.ts";
+import { httpOrigin, isolatedPreview, previewTokenHeader } from "./preview.ts";
 import { createReadinessProbe, isJson } from "./readiness.ts";
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -10,6 +11,7 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 const localReadiness = createReadinessProbe();
 const hostedReadiness = createReadinessProbe(Date.now, true);
+const signedReadiness = createReadinessProbe(Date.now, true, true);
 const refreshRejections = new Set([
   "No refresh token provided.",
   "Invalid or expired refresh token. Please log in again.",
@@ -60,23 +62,10 @@ function matchRoute(request: Request, path: string[]): Route | undefined {
   }
 }
 
-function apiOrigin(value: string | undefined, hosted: boolean): string | undefined {
-  if (!value) return;
-  try {
-    const url = new URL(value);
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    const supported = url.protocol === "https:" || (!hosted && loopback && url.protocol === "http:");
-    if (supported && url.pathname === "/" && !url.search && !url.hash && !url.username && !url.password) {
-      return url.origin;
-    }
-  } catch {
-    return;
-  }
-}
-
 function webOrigin(request: Request, env: Environment) {
-  if (env.CAREER_HUB_WEB_ORIGIN) return apiOrigin(env.CAREER_HUB_WEB_ORIGIN, Boolean(env.VERCEL));
-  if (env.VERCEL && env.VERCEL_URL) return apiOrigin("https://" + env.VERCEL_URL, true);
+  if (env.CAREER_HUB_WEB_ORIGIN) return httpOrigin(env.CAREER_HUB_WEB_ORIGIN, Boolean(env.VERCEL));
+  if (env.VERCEL_ENV === "production") return;
+  if (env.VERCEL && env.VERCEL_URL) return httpOrigin("https://" + env.VERCEL_URL, true);
   if (!env.VERCEL) return new URL(request.url).origin;
 }
 
@@ -142,14 +131,24 @@ export async function handleApi(
     "cache-control": "private, no-store",
     "x-request-id": crypto.randomUUID(),
   });
-  const readiness = env.VERCEL ? hostedReadiness : localReadiness;
-  const readOnly = readinessOnlyPreview(env);
-  const configuredApi = env.VERCEL_ENV === "preview" && !readOnly
-    ? env.CAREER_HUB_PREVIEW_API_ORIGIN
-    : env.CAREER_HUB_API_ORIGIN;
+  const staging = isolatedPreview(env);
+  const readOnly = env.VERCEL_ENV === "preview" && !staging;
+  const requireProxy = !readOnly && env.VERCEL && (env.CAREER_HUB_PROXY_KEY || env.VERCEL_ENV === "production");
+  const readiness = requireProxy ? signedReadiness : (env.VERCEL ? hostedReadiness : localReadiness);
+  const upstreamOrigin = staging?.origin ?? httpOrigin(env.CAREER_HUB_API_ORIGIN, Boolean(env.VERCEL));
+  const outgoing = new Headers({ accept: "application/json" });
+  if (staging) outgoing.set(previewTokenHeader, staging.token);
   if (request.method === "GET" && path.length === 1 && path[0] === "readiness") {
-    const origin = apiOrigin(configuredApi, Boolean(env.VERCEL));
-    const result = origin ? await readiness.check(origin, send) : { status: "misconfigured" };
+    const webConfigured = env.VERCEL_ENV !== "production" || Boolean(webOrigin(request, env));
+    const proof = requireProxy ? signProxyClient(request, env.CAREER_HUB_PROXY_KEY, "/health/warm") : undefined;
+    const probe: typeof fetch = proof ? (url, options) => {
+      const probeHeaders = new Headers(options?.headers);
+      if (url === upstreamOrigin + "/health/warm") probeHeaders.set(PROXY_CLIENT_HEADER, proof);
+      return send(url, { ...options, headers: probeHeaders });
+    } : send;
+    const result = upstreamOrigin && webConfigured && (!requireProxy || proof)
+      ? await readiness.check(upstreamOrigin, probe, outgoing)
+      : { status: "misconfigured" };
     if (result.status !== "ready") headers.set("retry-after", "5");
     return Response.json(result, { status: result.status === "ready" ? 200 : 503, headers });
   }
@@ -176,12 +175,19 @@ export async function handleApi(
     return new Response(null, { status: 204, headers });
   }
 
-  const upstreamOrigin = apiOrigin(configuredApi, Boolean(env.VERCEL));
   if (!upstreamOrigin) {
     return fail(headers, 503, "api_unavailable", "The Career Hub API is unavailable.");
   }
 
-  const outgoing = new Headers({ accept: "application/json", "x-request-id": headers.get("x-request-id")! });
+  const upstreamPath = "/api/v1" + route.upstream;
+  outgoing.set("x-request-id", headers.get("x-request-id")!);
+  if (requireProxy) {
+    const client = signProxyClient(request, env.CAREER_HUB_PROXY_KEY, upstreamPath);
+    if (!client) {
+      return fail(headers, 503, "proxy_unavailable", "The Career Hub connection is temporarily unavailable.");
+    }
+    outgoing.set(PROXY_CLIENT_HEADER, client);
+  }
   if (access && route.kind !== "login" && route.kind !== "refresh") outgoing.set("authorization", "Bearer " + access);
   if (refresh && (route.kind === "refresh" || route.kind === "logout")) outgoing.set("cookie", "refresh_token=" + refresh);
 
@@ -194,7 +200,7 @@ export async function handleApi(
   }
 
   try {
-    const upstream = await send(upstreamOrigin + "/api/v1" + route.upstream + (route.query ?? ""), {
+    const upstream = await send(upstreamOrigin + upstreamPath + (route.query ?? ""), {
       method: route.method,
       headers: outgoing,
       body,

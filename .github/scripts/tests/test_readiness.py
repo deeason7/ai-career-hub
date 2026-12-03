@@ -557,6 +557,48 @@ class ReadinessWireTests(unittest.TestCase):
         self.assertEqual(result["checks"]["api"]["http_status"], 200)
         self.assertNotIn(SENTINEL, json.dumps(result))
 
+    def test_vercel_requires_semantic_readiness(self):
+        for status, semantic, expected in (
+            ("ready", "ok", True),
+            ("ready", "legacy-unverified", False),
+            ("ready", None, False),
+            ("degraded", "ok", False),
+        ):
+            def router(request):
+                self.assertTrue(request.startswith(b"GET /api/readiness "))
+                return wire_response(
+                    body=json.dumps({"status": status, "semantic": semantic}).encode(),
+                    headers={"Content-Type": "application/json; charset=utf-8"},
+                )
+
+            with self.subTest(status=status, semantic=semantic), self.client(router):
+                result = readiness.probe(None, None, None, vercel_url="http://web.example")
+            self.assertEqual(result["ok"], expected)
+
+    def test_vercel_rejects_expo_html_fallback(self):
+        with self.client(lambda _request: wire_response(
+            body=b"<!DOCTYPE html><title>expo-app</title>", headers={"Content-Type": "text/html"}
+        )):
+            result = readiness.probe(None, None, None, vercel_url="http://web.example")
+        check = result["checks"]["vercel"]
+        self.assertFalse(check["ok"])
+        self.assertEqual(check["http_status"], 200)
+        self.assertEqual(check["error"], "expected_json_content_type")
+
+    def test_vercel_protection_redirect_does_not_pass(self):
+        requests = []
+
+        def router(request):
+            requests.append(request)
+            return wire_response(302, b"", {"Location": f"/sso?session={SENTINEL}"})
+
+        with self.client(router):
+            result = readiness.probe(None, None, None, vercel_url="http://web.example")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["checks"]["vercel"]["http_status"], 302)
+        self.assertEqual(len(requests), 1)
+        self.assertNotIn(SENTINEL, json.dumps(result))
+
     def test_frontend_viewer_and_runtime_both_checked_over_http(self):
         paths = []
 

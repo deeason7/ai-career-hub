@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleApi } from "../lib/api-proxy.ts";
+import { previewTokenHeader, readinessOnlyPreview } from "../lib/preview.ts";
 
 const url = "https://career.example";
 const env = {
@@ -150,20 +151,89 @@ test("missing production API configuration does not fall back to a live URL", as
   assert.equal(response.status, 503);
 });
 
+test("Vercel signs the client identity for FastAPI using its ingress IP", async (t) => {
+  t.mock.method(Date, "now", () => 1_800_000_000_000);
+  const production = { ...env, VERCEL_ENV: "production", CAREER_HUB_PROXY_KEY: "12".repeat(32) };
+  const request = write("session/login", {
+    body: new URLSearchParams({ username: "account@example.test", password: "synthetic" }),
+    headers: {
+      "x-vercel-forwarded-for": "192.0.2.15",
+      "x-forwarded-for": "192.0.2.20",
+      "x-careerhub-proxy-client": "browser-value",
+    },
+  });
+  const response = await handleApi(request, ["session", "login"], production, async (_, outgoing) => {
+    const headers = new Headers(outgoing?.headers);
+    assert.equal(headers.get("x-forwarded-for"), null);
+    assert.equal(headers.get("x-vercel-forwarded-for"), null);
+    assert.equal(headers.get("x-careerhub-proxy-client"),
+      "1800000000:3dbb8a674291c99850ca08ad272386d6f46c9cd1194aed3eca6a5a1e4530c985:"
+      + "77677f923af0a6299cc0006e65ec6994ce97147ec3b7943001b20e6d67135c8c");
+    return Response.json({ detail: "Incorrect credentials" }, { status: 401 });
+  });
+  assert.equal(response.status, 401);
+});
+
+test("production fails closed without authenticated client attribution", async () => {
+  const production = { ...env, VERCEL_ENV: "production" };
+  for (const [key, ip] of [[undefined, "192.0.2.15"], ["12".repeat(32), "192.0.2.15, 192.0.2.20"]]) {
+    const request = write("session/login", { headers: { "x-vercel-forwarded-for": ip! } });
+    const response = await handleApi(request, ["session", "login"], {
+      ...production, CAREER_HUB_PROXY_KEY: key,
+    }, unexpected);
+    assert.equal(response.status, 503);
+    assert.equal((await response.json()).error, "proxy_unavailable");
+  }
+});
+
 test("Vercel previews permit only health checks until a distinct API is configured", async () => {
   const web = "https://careerhub-preview.vercel.app";
   const env = { VERCEL: "1", VERCEL_ENV: "preview", VERCEL_URL: "careerhub-preview.vercel.app", CAREER_HUB_API_ORIGIN: "https://deeason-careerhub.hf.space" };
   const login = () => new Request(web + "/api/session/login", {
-    method: "POST", headers: { origin: web, "content-type": "application/x-www-form-urlencoded" }, body: "username=test",
+    method: "POST",
+    headers: {
+      origin: web, "content-type": "application/x-www-form-urlencoded", [previewTokenHeader]: "untrusted",
+      "x-vercel-forwarded-for": "192.0.2.15",
+    },
+    body: "username=test",
   });
-  for (const candidate of [undefined, env.CAREER_HUB_API_ORIGIN + "/", "https://deeason-careerhub.hf.space:443", "bad-url"]) {
-    const result = await handleApi(login(), ["session", "login"], { ...env, CAREER_HUB_PREVIEW_API_ORIGIN: candidate }, async () => assert.fail("preview contacted the live API"));
+  const token = "a".repeat(64);
+  const isolated = { ...env, CAREER_HUB_PREVIEW_API_ORIGIN: "https://preview-api.example", CAREER_HUB_PREVIEW_API_TOKEN: token };
+  const invalid = [
+    { CAREER_HUB_PREVIEW_API_ORIGIN: undefined },
+    { CAREER_HUB_PREVIEW_API_ORIGIN: env.CAREER_HUB_API_ORIGIN + "/" },
+    { CAREER_HUB_PREVIEW_API_ORIGIN: "https://deeason-careerhub.hf.space:443" },
+    { CAREER_HUB_PREVIEW_API_ORIGIN: "https://deeason-careerhub.hf.space." },
+    { CAREER_HUB_PREVIEW_API_ORIGIN: "https://preview-api.example/extra-path" },
+    { CAREER_HUB_PREVIEW_API_ORIGIN: "https://user:password@preview-api.example" },
+    { CAREER_HUB_PREVIEW_API_ORIGIN: "bad-url" },
+    { CAREER_HUB_PREVIEW_API_TOKEN: undefined },
+    { CAREER_HUB_PREVIEW_API_TOKEN: "malformed-token" },
+    { CAREER_HUB_API_ORIGIN: undefined },
+  ];
+  for (const override of invalid) {
+    const invalidEnv = { ...isolated, ...override };
+    assert.equal(readinessOnlyPreview(invalidEnv), true);
+    const result = await handleApi(login(), ["session", "login"], invalidEnv, unexpected);
     assert.equal(result.status, 403);
   }
-  const isolated = { ...env, CAREER_HUB_PREVIEW_API_ORIGIN: "https://test-api.example" };
-  const result = await handleApi(login(), ["session", "login"], isolated, async (url) => {
-    assert.equal(url, "https://test-api.example/api/v1/auth/login");
+  assert.equal(readinessOnlyPreview(isolated), false);
+  const result = await handleApi(login(), ["session", "login"], isolated, async (url, init) => {
+    assert.equal(url, "https://preview-api.example/api/v1/auth/login");
+    assert.equal(new Headers(init?.headers).get(previewTokenHeader), token);
+    assert.equal(init?.redirect, "error");
     return Response.json({ detail: "Incorrect credentials" }, { status: 401 });
   });
   assert.equal(result.status, 401);
+  assert.equal(result.headers.has(previewTokenHeader), false);
+
+  const production = {
+    ...isolated, VERCEL_ENV: "production", CAREER_HUB_WEB_ORIGIN: web,
+    CAREER_HUB_PROXY_KEY: "12".repeat(32),
+  };
+  assert.equal((await handleApi(login(), ["session", "login"], production, async (url, init) => {
+    assert.equal(url, env.CAREER_HUB_API_ORIGIN + "/api/v1/auth/login");
+    assert.equal(new Headers(init?.headers).has(previewTokenHeader), false);
+    return Response.json({ detail: "Incorrect credentials" }, { status: 401 });
+  })).status, 401);
 });

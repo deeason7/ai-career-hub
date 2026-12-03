@@ -4,7 +4,7 @@ The FastAPI deployment runs at `https://deeason-careerhub.hf.space`. The public 
 
 ## Check the failure
 
-1. Open the **Keep Warm** run and read the **API and datastores**, **Streamlit runtime**, and **Lifecycle cleanup** jobs separately. API checks report dependency flags, API version, elapsed time, sanitized HTTP status, and failure class. The current 4.4.3 build omits semantic readiness. The explicit compatibility mode records that as unverified for this version. A present failing MiniLM signal fails the gate.
+1. On the updated workflow on `develop`, open the **Keep Warm** run and read the **API and datastores**, **Streamlit runtime**, and **Lifecycle cleanup** jobs separately. API checks report dependency flags, API version, elapsed time, sanitized HTTP status, and failure class. The current 4.4.3 build omits semantic readiness. The explicit compatibility mode records that as unverified for this version. A present failing MiniLM signal fails the gate.
 2. Run the read-only check from the repo root if necessary. It may send more than one GET while the API is starting.
 
    ```sh
@@ -28,6 +28,8 @@ The FastAPI deployment runs at `https://deeason-careerhub.hf.space`. The public 
 
 ## Cleanup and verification
 
-Scheduled document cleanup runs separately at 03:00 UTC. Manual dispatch is read-only by default. Only an intentional run on `main` with `run-cleanup` enabled can issue the authenticated production cleanup request. The script reports the status, numeric counts or a safe failure class and sends a single POST. If it times out, check the backend's cleanup logs before starting another run.
+The scheduled workflow runs from the default branch. The v4.4.3 workflow on `main` at `695a753` can perform production cleanup when dispatched manually. For a read-only check of the live API, use the GET-only script above from `develop`.
+
+The updated workflow on `develop` defaults manual dispatch to read-only and schedules cleanup at 03:00 UTC. After release, only an intentional manual run on `main` with `run-cleanup` enabled can trigger manual production cleanup. The updated script sends one POST and reports status, numeric counts or a safe failure class. If it times out, check the backend logs before retrying.
 
 During the first week after rollout, record cold-start recovery time and any failed auth or duplicate submissions using synthetic accounts. Verify the schedule is still active. Use the next natural sleep to measure recovery without pausing the live Space for a test. Keep the API configured on the Vercel preview isolated from production data during write tests. [Hugging Face lifecycle](https://huggingface.co/docs/hub/spaces-overview#lifecycle-management) · [GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
