@@ -7,9 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Release bookkeeping, December 4, 2026:** the implementation entries below were
+merged into `main` through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224).
+The backend deployed successfully, but the version remains 4.4.3 and no new tag
+was created. This section means “not yet assigned a new release version,” not
+“all absent from production.” Vercel promotion and full feature parity remain
+unfinished. [Deployment evidence](docs/PROJECT_STATUS.md)
+
+### Documentation checkpoint
+- Add a fictional-candidate walkthrough with downloadable sample inputs, a review prompt, expected results and recovery guidance.
+- Explain the actual demo and diagnostic-only Vercel preview; update deployment, API, security and evaluation references with December 4 evidence.
+
 ### Added
 - Added the protected Next.js preview, same-origin session and tracker routes, bounded API wake retries and a two-account browser integration check. [PR #217](https://github.com/deeason7/ai-career-hub/pull/217)
-- Added independent API and Streamlit runtime checks and explicit manual cleanup controls for the next production release. [PR #218](https://github.com/deeason7/ai-career-hub/pull/218)
+- Added independent API and Streamlit runtime checks and explicit manual cleanup controls. [PR #218](https://github.com/deeason7/ai-career-hub/pull/218)
 - Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
 
 ### Fixed
@@ -26,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Add a dated dependency review, distinguish the tested package inventory from GitHub's default-branch alerts, and prioritize remaining security remediation before release.
-- Refresh all six README guides with a product overview, sample application walkthrough, verified setup commands, and clearer navigation. Document the optional Cloudflare scheduler's limited health checks and separate branch publication from deployment.
+- Refresh all six README guides with a product overview, sample application walkthrough, verified setup commands, and clearer navigation. Retire the duplicate Cloudflare scheduler source and separate branch publication from deployment.
 - Product-first documentation now separates fit review, saved applications and tracking, with a housekeeping checkpoint and an evidence-driven refactoring plan. API polling and retention documentation match the current implementation.
 - Remove unused frontend PDF/DOCX parsers and redundant source scaffolding; align hooks and tooling pins.
 - CI checks local documentation links, heading anchors and five release markers. Release preparation validates all edits before writing and keeps only the latest summary in README.

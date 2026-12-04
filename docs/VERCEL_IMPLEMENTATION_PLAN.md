@@ -1,10 +1,15 @@
 # AI Career Hub Vercel operating plan
 
-> December 3 update: hosted checks and CI action consolidation are merged into
-> `develop`. Streamlit is serving again; a transient Redis error cleared on retry.
-> Vercel's public alias still serves the older Expo app. The dated assessment below
-> is historical; use [current status](PROJECT_STATUS.md) and the
-> [preview runbook](../web/README.md) for implementation and remaining release gates.
+> **December 4 status:** PR #224 reached `main` and the backend deployment passed,
+> including semantic inference and Streamlit runtime checks. The version still reads
+> 4.4.3. Vercel's hosted preview remains diagnostic-only by default; the public alias
+> still served old Expo HTML. Documentation is the current priority before more
+> Vercel implementation. Use [current evidence](PROJECT_STATUS.md) and the
+> [feature matrix](../web/README.md#why-vercel-is-being-considered).
+>
+> The dated research and observations below are historical. Provider prices and
+> limits require a fresh check before a hosting decision. Proposed capabilities
+> and promotion criteria are not completed product features.
 
 **November 27, 2026.** Make Next.js on Vercel Hobby the primary AI Career Hub frontend for at least a year. Keep it in `web/` in the existing GitHub repository and use the existing FastAPI container on Hugging Face Spaces as the production API. Switch the primary URL after verifying feature parity. Limit backend work to release verification, session security, and fixes needed to operate the app safely. [Readiness report](VERCEL_HOBBY_READINESS.md) · [Vercel project roots](https://vercel.com/docs/builds/configure-a-build#root-directory)
 
