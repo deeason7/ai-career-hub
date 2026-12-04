@@ -35,7 +35,7 @@ revision, dated evidence and outstanding product checks.
 | Next.js preview | 22 checks, production build and two-account Chrome journey against disposable services passed again for PR #223 |
 | CI action consolidation | PR #222: combined Pipeline, browser and on-demand scoring workflows passed |
 | Housekeeping changes | PR #223 at `fc0b082`: 372 backend, 63 frontend and 73 maintenance tests passed, with eight expected live-provider failures |
-| Live service | December 4 deployment and monitoring passed API, database, Redis, Qdrant, semantic inference and Streamlit runtime checks |
+| Live service | December 4 deployment and morning checks passed; the 20:35 UTC monitor passed the API but found Streamlit asleep |
 | Public Vercel cutover | Pending: the public alias serves the previous Expo application; protected previews are separate |
 | Production release | Backend deployed from `e4364e7`; version/changelog finalization and a full post-deploy browser journey remain pending |
 | Security coverage | Hosted Python audit passed without exclusions; legacy profile, OS packages, frontend inventory and default-branch alerts need separate reconciliation |
