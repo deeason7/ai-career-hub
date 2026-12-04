@@ -1,6 +1,6 @@
 # Infrastructure reference
 
-> Last updated: 2026-12-03 | Platform version: v4.4.3 | AWS reference region: `us-east-1`
+> Last updated: 2026-12-04 | Platform version: v4.4.3 | AWS reference region: `us-east-1`
 
 The demo runs on managed hosting. AWS is a retained deployment option whose
 compute/database stack was deprovisioned in July 2026. This inventory describes
@@ -11,7 +11,7 @@ application dependencies and the historical AWS design; it is not a live cloud a
 | Component | Hosted target | Role |
 |---|---|---|
 | Frontend | Streamlit Community Cloud | Candidate workflow and server-side API client |
-| Preview frontend | Vercel / Next.js | Protected sessions and tracker preview; production cutover pending |
+| Preview frontend | Vercel / Next.js | Hosted diagnostics only by default; sessions/tracker tested with isolated services; full parity pending |
 | API | Hugging Face Docker Space | Authentication, documents, scoring and generation |
 | Relational data | Neon PostgreSQL | Accounts, resumes, letters, revisions and applications |
 | Short-lived state | Upstash Redis | Task progress, revocation and rate limits |

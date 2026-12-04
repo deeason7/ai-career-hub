@@ -26,7 +26,7 @@ flowchart TB
     scheduler[GitHub Actions<br/>health probes + cleanup] --> api
 ```
 
-The active deployment uses managed free tiers. PostgreSQL retains application records,
+The active deployment uses managed hosting. PostgreSQL retains application records,
 Redis holds short-lived task and authentication state, and Qdrant retains document
 embeddings outside the backend's ephemeral filesystem. The vector store and the
 embedding model are separate dependencies: a healthy Qdrant connection does not prove
@@ -41,7 +41,9 @@ See [project status](PROJECT_STATUS.md) for verification limits and the current 
 
 ## Next.js preview and isolated verification
 
-`web/` contains a protected landing, session and tracker preview. Its server-side
+`web/` contains the Next.js landing, session and tracker implementation. Its
+hosted preview defaults to a diagnostic page; session and tracker writes are
+disabled until a separate test API is configured. Its server-side
 proxy keeps tokens in HttpOnly cookies, validates same-origin writes, limits
 forwarded routes, and signs an opaque client identity for FastAPI rate limits.
 A preview can write only when configured with a separate API origin and gateway

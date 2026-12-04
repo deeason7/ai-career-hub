@@ -5,6 +5,11 @@
 **AI Career Hub is a job-application workspace for candidates who want to turn
 existing experience into a relevant, reviewable application and keep track of it.**
 
+**Product scope reviewed December 4, 2026.** The public app is Streamlit.
+The [sample walkthrough](DEMO.md) is the starting point for visitors. Next.js on
+Vercel remains incomplete and its hosted preview is diagnostic-only unless an
+isolated backend is configured; it is not another full product demo.
+
 ## The problem it addresses
 
 Preparing for each role repeats several tasks: understand the posting, compare it
@@ -48,6 +53,8 @@ not substitutes for measured reductions in effort or increases in completion.
    make targeted edits, and choose a revision to export.
 4. **Follow through.** Review the automatically created tracker entry, submit the
    application through the employer's process, and update its status or deadline.
+   Manual entries can include notes. The Streamlit UI does not yet edit an existing
+   entry's company, role or notes, even though the API supports those fields.
 
 Quick Apply offers a second entry point: a public job URL triggers fetching,
 metadata extraction, company research, scoring, gaps, drafting, and interview

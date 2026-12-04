@@ -20,20 +20,36 @@ outcome was delivered; it does not substitute for evidence that the outcome impr
 
 ## 0. Close the housekeeping and release gates
 
-Finish the [checkpoint gates](CHECKPOINT.md#verification-and-release-gates) before
-starting the next feature phase. Preserve the release number until a tested release
-is deliberately cut. The December 3 hosted-image audit and model evaluation passed;
-session/tracker browser checks ran against disposable services. Full hosted feature
-parity, the release and post-deploy smoke remain open.
+**December 4 priority: finish the visitor documentation before more Vercel work.**
+A new visitor should know what Career Hub does, reach the working Streamlit demo,
+try fictional data, and distinguish delivered capabilities from planned work.
 
-The [dependency review](DEPENDENCY_REVIEW.md) records the shared manifest updates
-and separation of hosted Qdrant from legacy Chroma. Current work reconciles the
-older session/security fixes and product documentation with that newer baseline.
-Every combined change must pass its own CI checks before merge.
+The housekeeping baseline is merged into `main`. Its backend deployment and strict
+readiness checks passed, including semantic inference. The merge retained v4.4.3,
+so release identity and changelog finalization still need attention. A full hosted
+browser journey and Vercel feature parity remain open. See the
+[checkpoint gates](CHECKPOINT.md#verification-and-release-gates).
 
-Acceptance: one navigable documentation set, clean feature branch, reconciled branch
-inventory, explicit security limitations, passing available checks and a dated list
-of unrun checks. No AWS restoration or broad dependency upgrade is part of cleanup.
+Acceptance for this documentation checkpoint:
+
+- One clear demo link, a reproducible sample journey, and a navigable documentation map.
+- Current deployment evidence separated from historical measurements and isolated tests.
+- No invented adoption, preparation-time, savings or hiring claims.
+- Vercel diagnostics never presented as a complete product.
+- Local links, anchors and existing version markers pass documentation checks.
+
+### Before returning to Vercel
+
+The new frontend should provide the same core applicant tasks through the existing
+FastAPI service. Its proposed benefit is control over the browser experience,
+navigation and session handling. It does not require a duplicate backend and does
+not remove the shared API's availability constraints.
+
+Use the [feature matrix](../web/README.md#why-vercel-is-being-considered) as the
+completion checklist. Demonstrate registration, résumé upload, fit review, saved
+draft, review/refinement, PDF export and tracker behavior on an isolated hosted
+preview before promoting the public URL. The read-only health page is an
+engineering check, not acceptance of that user journey.
 
 ## 1. Connect Quick Apply to a saved application
 

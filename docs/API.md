@@ -1,7 +1,8 @@
 # API Reference
 
-HTTP API reference, reviewed against the source on 2026-12-03. Unreleased behavior
-is identified below; the hosted API still reports v4.4.3.
+HTTP API reference, reviewed against `e4364e7` on 2026-12-04. That source was deployed
+while retaining v4.4.3; see [deployment evidence](PROJECT_STATUS.md) for the distinction
+between the current deployment and the August tag.
 
 For an interactive, always-current version, browse the auto-generated OpenAPI docs
 at `/docs` (Swagger UI) when running locally. The raw schema is served at
@@ -198,7 +199,7 @@ Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 
 #### `GET /health/warm`
 
-The unreleased response includes `web_proxy`: `ok` when a valid signed client proof
+The response includes `web_proxy`: `ok` when a valid signed client proof
 was verified, otherwise `unverified`. This signal is required by the Vercel
 production readiness gate; it does not replace authentication or datastore checks.
 
@@ -208,7 +209,7 @@ Deep warm-up probe. **No auth.** · Rate limit: 30/min. Touches Postgres (`SELEC
 { "api": "ok", "db": { "status": "ok", "detail": null }, "redis": { "status": "ok", "detail": null }, "vector": { "backend": "qdrant", "status": "ok", "detail": null }, "semantic": { "status": "ok", "model": "all-MiniLM-L6-v2", "detail": null }, "ts": 1751457600 }
 ```
 
-`db.status`, `vector.status`, and `semantic.status` are `ok` | `down`; Redis also permits `disabled` when unconfigured. Unreleased hardening exposes only exception class names in dependency `detail` fields; detailed diagnostics remain in server logs. The `semantic` field is new after v4.4.3; its absence in an older deployment means semantic readiness has not been verified.
+`db.status`, `vector.status`, and `semantic.status` are `ok` | `down`; Redis also permits `disabled` when unconfigured. Dependency failures expose only exception class names in dependency `detail` fields; detailed diagnostics remain in server logs. The December 4 deployment includes `semantic`; earlier builds also labeled v4.4.3 omitted it. Its absence means semantic readiness has not been verified.
 
 ATS results retain their actual weights in `breakdown`, including Quick Apply results. A model failure uses semantic/keyword/structure weights of `0/0.8/0.2`; successful inference, including a legitimate zero similarity, uses `0.5/0.3/0.2`. Reduced scores are not directly comparable to full scores.
 
@@ -221,7 +222,7 @@ Create a user account. **No auth.** · Rate limit: 3/min
 
 **Body**
 ```json
-{ "email": "you@example.com", "password": "at-least-12-chars", "full_name": "Jane Doe" }
+{ "email": "you@example.com", "password": "Example-only-123!", "full_name": "Jane Doe" }
 ```
 Password policy: ≥ 12 chars, must include a digit and an uppercase letter or symbol.
 

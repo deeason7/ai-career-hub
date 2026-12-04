@@ -1,0 +1,83 @@
+# Try Career Hub with a fictional candidate
+
+[Project home](../README.md) · [Open the app](https://deeason-career.streamlit.app) · [Current status](PROJECT_STATUS.md)
+
+Follow a Python backend engineer applying for a new role: understand the fit,
+prepare a letter, check its claims, and keep the next step visible. You need an
+account, but you do not need to upload your own résumé.
+
+## Get the sample material
+
+| File | Use |
+|---|---|
+| [Download the sample résumé](https://raw.githubusercontent.com/deeason7/ai-career-hub/main/backend/evals/datasets/resumes/backend_python.txt) | Save as `backend_python.txt`, then upload it in Resumes. |
+| [Open the sample job posting](https://raw.githubusercontent.com/deeason7/ai-career-hub/main/backend/evals/datasets/jobs/python_backend.txt) | Copy the text into Job Match and Cover Letter. |
+
+These are repository evaluation fixtures, not a real person's career or an open
+vacancy. Their companies, accomplishments, and metrics are fictional. Use them
+only to explore the app; do not copy their claims into your own application.
+
+## Walk through one application
+
+1. **Open the [Streamlit app](https://deeason-career.streamlit.app) and register.**
+   If you see a sleep page, use its wake control and wait for the workspace.
+   The password needs at least 12 characters, a digit, and an uppercase character
+   or symbol. The Vercel readiness page is not the demo.
+2. **Go to Resumes and upload `backend_python.txt`.** Give it a label, choose
+   **Upload & Parse**, and inspect **View Analysis**. Use **Set as Active** if needed
+   so this résumé is selected for the workflow. The app accepts PDF, DOCX, or TXT
+   up to 5 MiB; document parsing can be imperfect.
+3. **Open Job Match and paste the sample posting.** Review the score components,
+   skill gaps, and interview questions. Look for the résumé's Python, FastAPI,
+   PostgreSQL, and Redis experience; investigate any gaps against the source text.
+   There is no required score for this walkthrough. A score is not a hiring verdict.
+4. **Open Cover Letter and generate a saved draft for the same pair.** Read the
+   AI review and compare every factual claim with the sample résumé. Request a
+   focused refinement, for example:
+
+   > Emphasize the FastAPI billing service and PostgreSQL migration work. Keep
+   > the tone direct, and do not add experience or achievements absent from the résumé.
+
+5. **Review and activate the revision, then export a PDF.** In Version History,
+   choose **Activate this version** after the refinement finishes. Under Your
+   Cover Letter, choose **Download PDF**, then **Save PDF**. Export uses the active
+   letter, so check its text before downloading. If generation or refinement fails,
+   inspect the saved result before resubmitting; an API restart can interrupt work.
+6. **Open Tracker and confirm the application entry.** Saved-letter generation
+   attempts to create a wishlist item. Check its company and role, set an optional
+   deadline, and save changes. If no item was created, use **Add New Application**;
+   this form also accepts notes. Existing entries currently expose status/deadline
+   updates, not company, role or note editing. Mark it applied only after submitting
+   through the employer's process.
+
+You should finish with fit feedback, a reviewed draft and PDF, and a tracker
+record you can return to. Model output varies; finishing the checklist matters
+more than matching a particular score or generated sentence.
+
+## Explore Quick Apply separately
+
+A public job URL starts research, analysis, a draft, and interview preparation.
+Some job sites block fetching; use a pasted posting in Job Match and Cover Letter
+when that happens. Quick Apply currently produces a transient draft and does not
+save it into the review, revision, PDF, or tracker workflow. That connection is
+[planned work](REFACTORING_PLAN.md#1-connect-quick-apply-to-a-saved-application).
+
+## If something interrupts the demo
+
+| What you see | What to do |
+|---|---|
+| Streamlit sleep screen | Use the page's wake control; wait for the application itself to load. |
+| API waking or temporary service error | Wait for recovery and retry the read. For a write, check saved records before submitting again. |
+| Model/provider busy | Allow the current request to finish or report failure. Repeated submissions can create more work. |
+| Unexpected extraction or draft | Compare it with the source, correct the input, and review before export. |
+| `{"status":"ready","semantic":"legacy-unverified"}` | You opened a diagnostic endpoint. It does not show the product or prove semantic inference; return to the Streamlit app. |
+
+The [status page](PROJECT_STATUS.md) separates live checks from older workflow
+evidence. Free hosting can sleep or hit provider limits; availability is not guaranteed.
+
+## After exploring
+
+Use only fictional data for this walkthrough. You can delete the sample résumé
+and tracker item, but the current app does not provide complete erasure of all
+derived vectors or an account-deletion route. See [data handling](../SECURITY.md#data-handling)
+before deciding whether to upload personal documents.

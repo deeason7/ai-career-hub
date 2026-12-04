@@ -1,10 +1,15 @@
 # Hugging Face API reliability plan
 
-> December 3 update: hosted checks and CI action consolidation are merged into
-> `develop`. Streamlit is serving again; a transient Redis error cleared on retry.
-> Vercel's public alias still serves the older Expo app. The dated assessment below
-> is historical; use [current status](PROJECT_STATUS.md) and the
-> [preview runbook](../web/README.md) for implementation and remaining release gates.
+> **December 4 status:** PR #224 reached `main` and the backend deployment passed,
+> including semantic inference and Streamlit runtime checks. The version still reads
+> 4.4.3. Vercel's hosted preview remains diagnostic-only by default; the public alias
+> still served old Expo HTML. Documentation is the current priority before more
+> Vercel implementation. Use [current evidence](PROJECT_STATUS.md) and the
+> [feature matrix](../web/README.md#why-vercel-is-being-considered).
+>
+> The dated research and observations below are historical. Provider prices and
+> limits require a fresh check before a hosting decision. Proposed capabilities
+> and promotion criteria are not completed product features.
 
 **Approved approach.** Keep the existing Hugging Face Space and make the Vercel frontend recover when the API is cold. Pair that with validated dependency monitoring and a manual recovery procedure. This approach uses the current compute, database, Redis, vector store, and model. [Vercel wake flow](https://github.com/deeason7/ai-career-hub/pull/217) · [Monitoring and recovery runbook](https://github.com/deeason7/ai-career-hub/pull/218)
 

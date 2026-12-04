@@ -1,9 +1,10 @@
 # Housekeeping checkpoint
 
-**Reviewed: 2026-12-03.** Production remains **v4.4.3**. The hosted-release checks
-and CI action updates are merged into `develop`; the product-focused housekeeping
-changes are consolidated and verified in [PR #223](https://github.com/deeason7/ai-career-hub/pull/223).
-[Project status](PROJECT_STATUS.md) distinguishes current and historical evidence.
+**Reviewed: 2026-12-04.** The housekeeping changes reached `main` through
+[PR #224](https://github.com/deeason7/ai-career-hub/pull/224), and the backend
+deployment passed. The API still identifies as **v4.4.3** because no version bump
+accompanied that merge. [Project status](PROJECT_STATUS.md) records the deployed
+revision, dated evidence and outstanding product checks.
 
 ## What changed
 
@@ -34,9 +35,9 @@ changes are consolidated and verified in [PR #223](https://github.com/deeason7/a
 | Next.js preview | 22 checks, production build and two-account Chrome journey against disposable services passed again for PR #223 |
 | CI action consolidation | PR #222: combined Pipeline, browser and on-demand scoring workflows passed |
 | Housekeeping changes | PR #223 at `fc0b082`: 372 backend, 63 frontend and 73 maintenance tests passed, with eight expected live-provider failures |
-| Live service | Streamlit runtime responds; API datastores recovered after one transient Redis failure on December 3 |
+| Live service | December 4 deployment and monitoring passed API, database, Redis, Qdrant, semantic inference and Streamlit runtime checks |
 | Public Vercel cutover | Pending: the public alias serves the previous Expo application; protected previews are separate |
-| Production release | Pending version bump, deployment, exact-version readiness and full browser smoke |
+| Production release | Backend deployed from `e4364e7`; version/changelog finalization and a full post-deploy browser journey remain pending |
 | Security coverage | Hosted Python audit passed without exclusions; legacy profile, OS packages, frontend inventory and default-branch alerts need separate reconciliation |
 
 The older synthetic API journey covered upload, analysis, saved-letter generation,
@@ -55,7 +56,8 @@ See [Security](../SECURITY.md).
 
 ## Next checkpoint
 
-Complete release and hosted validation, then use the
-[product-led refactoring plan](REFACTORING_PLAN.md) to connect Quick Apply to a saved
-application. Measure task completion and review effort before claiming time savings
+Finish the documentation checkpoint before further Vercel work. Then address
+release identity and hosted validation, complete frontend parity before promotion,
+and use the [product-led refactoring plan](REFACTORING_PLAN.md) to connect Quick Apply
+to a saved application. Measure task completion and review effort before claiming time savings
 or hiring impact. No schema change is part of this consolidation.

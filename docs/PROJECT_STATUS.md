@@ -1,49 +1,79 @@
 # Project status and evidence
 
-[Documentation](README.md) / Status
+[Documentation](README.md) / Status · [Try the sample journey](DEMO.md)
 
-**Last live verification: 2026-12-03 · Deployed API: v4.4.3 · New changes: unreleased**
+**Reviewed December 4, 2026 (UTC).** Production source: `main` at `e4364e7`.
+The API still reports **4.4.3**; the latest tag is also **v4.4.3**.
 
 ## Current checkpoint
 
-The public [Streamlit workspace](https://deeason-career.streamlit.app) is serving
-again. Its runtime health returned `ok` on December 3. The API reported healthy
-PostgreSQL and Qdrant; one Redis connection failure cleared on the next probe.
-This is point-in-time recovery evidence, not an uptime guarantee. Live v4.4.3 still
-omits semantic readiness, so these probes do not certify its model inference.
+[PR #224](https://github.com/deeason7/ai-career-hub/pull/224) merged the consolidated
+work into `main` on December 4 at 03:13 UTC. The [main deployment run](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
+rebuilt the Hugging Face Space and passed strict API/dependency checks, including
+semantic inference, plus the Streamlit runtime check at 03:22 UTC.
+The [Keep Warm run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381) passed again at 07:40 UTC. These are
+point-in-time observations, not a guarantee of continuous uptime or generation quality.
 
-[PR #221](https://github.com/deeason7/ai-career-hub/pull/221) merged the hosted-release
-checks and documentation into `develop`. At commit `259e35d`, 359 backend tests
-passed with eight expected live-provider failures. The hosted-image dependency
-audit, offline seven-gate model evaluation, 22 web checks and two-account browser
-integration all passed. [Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/47031174691) · [Browser run](https://github.com/deeason7/ai-career-hub/actions/runs/47031174596)
+The merge did **not** bump the five version markers or create a new release tag.
+Both the August release and this newer deployment report `4.4.3`. Use the source
+revision and deployment run to distinguish them. Release numbering and changelog
+finalization remain follow-up work; the backend deployment itself is no longer pending.
 
-[PR #222](https://github.com/deeason7/ai-career-hub/pull/222) then consolidated three
-CI action updates after its combined checks passed. The separate
-[ATS run](https://github.com/deeason7/ai-career-hub/actions/runs/47129863451) verified
-cache use and scorecard upload. Four older dependency PRs were closed after their
-updates were verified in the shared backend manifest. Fourteen obsolete branches
-were removed after ancestry or patch-equivalence review, with a restorable backup.
+| Surface | Current evidence | What a visitor can use |
+|---|---|---|
+| [Streamlit](https://deeason-career.streamlit.app) | Serving runtime passed the December 4 deployment and scheduled checks | Public application workspace; account required; providers may sleep |
+| Hugging Face API | Database, Redis, Qdrant and semantic inference reported `ok`; direct December 4 health GET also returned semantic `ok` | Backend services; health JSON is not the product interface |
+| Protected Vercel preview | Anonymous root requests redirect to Vercel sign-in; configured for read-only readiness without a distinct test API | Diagnostic preview, not a usable alternative to Streamlit |
+| Public Vercel alias | December 4 root GET still returned HTML titled `expo-app` | Old build, not the advertised Career Hub demo |
 
-The protected Next.js preview covers landing, sessions and tracking. The public
-Vercel alias still serves an older Expo build. Production cutover awaits full
-feature parity, isolated hosted validation, provider configuration and a reviewed
-release.
+### What the Vercel JSON means
 
-The combined housekeeping revision `fc0b082` in
-[PR #223](https://github.com/deeason7/ai-career-hub/pull/223) passed **372 backend,
-63 frontend and 73 maintenance tests**, with eight expected live-provider failures.
-The hosted-image audit found no known vulnerabilities in its resolved Python
-inventory; all seven offline scoring gates and the web/browser checks passed.
-[Combined Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/47133499287) ·
-[Browser integration](https://github.com/deeason7/ai-career-hub/actions/runs/47133499437)
-October results below apply only to their original revisions.
+`{"status":"ready","semantic":"legacy-unverified"}` is a diagnostic response.
+It means the preview accepted basic readiness while the upstream did not supply
+semantic-inference evidence. It neither demonstrates a usable frontend nor proves
+that scoring works. It described the older API response; current direct API probes
+now include semantic health. An old preview URL or deployment can still show older
+behavior. No new authenticated Vercel browser check was performed for this update.
+
+The Next.js implementation covers sessions and tracker operations against isolated
+services. The hosted read-only preview intentionally disables those operations.
+Registration, résumé upload, analysis, saved-letter review/refinement and PDF export
+still need frontend parity before promotion. See the [preview scope](../web/README.md)
+and [operating plan](VERCEL_IMPLEMENTATION_PLAN.md).
+
+### Latest verification
+
+| Check | Result | Scope |
+|---|---|---|
+| Backend regression suite | **372 passed, 8 expected live-provider failures** | PostgreSQL-backed CI on `e4364e7`; external generation uses test doubles |
+| Streamlit tests | **63 passed** | Session, configuration and display regressions; framework tests are not a complete browser journey |
+| Maintenance checks | **73 passed** | Documentation/release helpers and HTTP readiness checks, including socket tests on the runner |
+| Hosted Python dependency audit | No known vulnerabilities reported, without advisory exclusions | Installed Qdrant-image Python packages; not an OS, frontend or live-container inventory audit |
+| Offline MiniLM evaluation | **7/7 gates, 20 synthetic pairs**; minimum strong/weak gap **34.2 points**, strong/related **29.6 points**, boilerplate drift **0** | Hosted image, network disabled; small corpus used for calibration |
+| Next.js build and browser integration | **22 checks**, plus two-account session/tracker journey | Disposable API, PostgreSQL, Redis and Qdrant; not full hosted feature parity |
+| Production readiness | API, all required dependencies and Streamlit runtime passed | No new account, generation or PDF journey performed after this deployment |
+
+Application/image evidence: [main deployment run](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108).
+Web evidence: [PR #224 browser run](https://github.com/deeason7/ai-career-hub/actions/runs/47256057239).
+The earlier implementation baseline `fc0b082` also passed
+[combined checks](https://github.com/deeason7/ai-career-hub/actions/runs/47133499287)
+and [browser integration](https://github.com/deeason7/ai-career-hub/actions/runs/47133499437).
+
+### Housekeeping delivered
+
+PRs [#221](https://github.com/deeason7/ai-career-hub/pull/221),
+[#222](https://github.com/deeason7/ai-career-hub/pull/222), and
+[#223](https://github.com/deeason7/ai-career-hub/pull/223) consolidated deployment
+checks, CI updates, session/security fixes and product documentation.
+At the December 3 checkpoint, GitHub branches fell from **22 to 3** after ancestry
+or patch-equivalence review, with restorable history retained. The Redis 8 proposal
+remains separate; shared dependencies use Redis 7.4.1.
 
 ## Historical evidence
 
 The core job-application workspace, Streamlit redesign, and first ATS evaluation
-suite have shipped. The current work establishes a clean documentation/security
-checkpoint before further product refactoring. The
+suite have shipped. The October evidence below records the earlier documentation/security
+checkpoint; it is retained with its original dates and test scope. The
 [product brief](PRODUCT.md) explains the user value; the
 [refactoring plan](REFACTORING_PLAN.md) sets the next priorities.
 
@@ -68,22 +98,22 @@ cause of this incident. Recovery instructions are in [DEPLOYMENT.md](../DEPLOYME
 
 ## Released behavior and proposed improvements
 
-The production API remains v4.4.3. Recovery changes prepared in the repository add
-actual frontend-runtime checks, semantic-inference readiness, an explicit offline
-model bundle, visible degraded scores, retryable session recovery, QA input
-sanitization, and frontend CI. These changes require a release before they can be
-verified as production behavior.
+The recovery and housekeeping changes are now on `main`, and the December 4
+deployment verified the rebuilt backend. The code includes runtime monitoring,
+semantic readiness, an offline model bundle, session recovery, QA sanitization,
+actual scoring weights and frontend CI. A complete hosted browser journey after
+that deployment remains unrun.
 
-The current v4.4.3 `/health/warm` response has no semantic-model field. The new
-readiness check intentionally rejects that missing signal until its matching
-backend is deployed; a healthy vector store alone does not prove model inference.
+Earlier v4.4.3 builds omitted semantic health. The newer build supplies it while
+retaining the same version string; historical `legacy-unverified` results must not
+be presented as current inference failures or current proof of readiness.
 
-AWS is a hibernated reference deployment and its custom domain is parked. Current
-AWS billing has not been reconciled; retained DNS and snapshots may still cost money.
+AWS is a deprovisioned reference deployment and its custom domain is parked.
+Current AWS billing has not been reconciled; retained DNS and snapshots may cost money.
 
 ## Verification record
 
-The updated backend and production image were verified on **2026-10-29** at commit
+**Historical October checkpoint.** The backend and production image were verified on **2026-10-29** at commit
 `6398697`, after the PyJWT and LangGraph/SDK updates. The owner executed the isolated
 Docker script; the saved logs and exit metadata confirm that both verification and
 cleanup exited zero. The unchanged frontend retains its **2026-10-27** result.
@@ -122,7 +152,7 @@ The current hosted-image audit supersedes the October audit gap; legacy/OS/front
 | Result | Measurement | Method and limit |
 |---|---|---|
 | More consistent résumé-fit feedback | Employer-boilerplate movement fell **3.5 → 0 points across 20 labeled pairs**, 2026-08-21 | Filtering before both semantic and keyword scoring; synthetic offline corpus, not an employer acceptance result |
-| Repeatable scoring evaluation | **7 gating checks**; strong/weak separation **34.2 points**, strong/related **29.6 points**, reproduced **2026-10-29** | Real MiniLM model; four synthetic résumés × five postings; not an independent test set |
+| Repeatable scoring evaluation | **7 gating checks**; strong/weak separation **34.2 points**, strong/related **29.6 points**, reproduced **2026-12-04** | Real MiniLM model; four synthetic résumés × five postings; not an independent test set |
 | Smaller inference container | **3.38 GB → 662 MB (about 80%)**, 2026-06-05 | Historical CPU-only PyTorch build; current image size, startup improvement, and billing savings were not measured |
 
 The [evaluation guide](../backend/evals/README.md) documents the corpus, thresholds,
@@ -131,6 +161,8 @@ with any reported measurement.
 
 ## What the evidence does not yet cover
 
+- Full hosted browser behavior after the December 4 deployment; runtime health
+  and synthetic API evidence are narrower checks.
 - Preparation time saved, reduced review effort, user adoption, conversion, or hiring outcomes.
 - Human calibration of the cover-letter judge and claim-level groundedness.
 - The structure-scoring channel across varied résumé layouts; the current corpus
@@ -139,6 +171,8 @@ with any reported measurement.
   separate from saved-letter QA, revisions, export, and automatic tracking.
 - Reliable persisted failure states for refinements; background failure can leave
   an old-text placeholder with no QA result.
+- Complete tracker editing in Streamlit. Existing entries expose status/deadline
+  updates; company, role and note fields are editable through the API but not that UI.
 
 The next product work should close these workflow and measurement gaps. The
 [product measurement plan](PRODUCT.md#measuring-user-value) defines how to collect

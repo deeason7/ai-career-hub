@@ -4,8 +4,9 @@
 
 The public demo runs on **Streamlit Community Cloud + Hugging Face Spaces**, with
 Neon PostgreSQL, Upstash Redis and Qdrant Cloud. AWS is a standby reference.
-This guide describes the current checkout; unreleased changes are identified
-in [project status](docs/PROJECT_STATUS.md).
+This guide describes the current checkout. The December 4 backend deployment from
+`e4364e7` passed; it still reports v4.4.3 because the merge did not bump the version.
+Source revisions and remaining checks are recorded in [project status](docs/PROJECT_STATUS.md).
 
 ## Active topology
 
@@ -26,7 +27,7 @@ flowchart LR
 | API | https://deeason-careerhub.hf.space |
 | Backend source | `backend/`, synced to the Space by GitHub Actions |
 | Frontend source | `main`, entrypoint `frontend/app.py` |
-| Next.js preview | `web/` on `develop`; [preview setup and checks](web/README.md) |
+| Next.js work | `web/` is on `main` and `develop`; hosted preview is diagnostic-only by default; [scope and setup](web/README.md) |
 | Workflow | [pipeline.yml](.github/workflows/pipeline.yml) |
 
 Free service plans can sleep, impose quotas or suspend resources. No uptime or
@@ -34,10 +35,15 @@ zero-bill guarantee is implied. The old AWS custom domain is parked.
 
 ## Vercel web
 
-The protected Vercel preview covers landing, sessions and tracking. The public
-`ai-career-hub.vercel.app` alias still serves an older Expo build; HTTP 200 there
-does not establish Career Hub readiness. Keep Streamlit as the primary demo until
-the [Vercel release gates](docs/VERCEL_HOBBY_READINESS.md) and full feature parity pass.
+The protected Vercel preview is configured for read-only diagnostics. Session and
+tracker operations exist in the code but require an isolated API for preview writes.
+A `ready` JSON response is not the application. The public
+`ai-career-hub.vercel.app` alias still returned old Expo HTML on December 4.
+
+Vercel is intended to host a new interface to the same product and API. Keep
+Streamlit as the demo until registration, uploads, analysis, saved letters and
+exports reach parity and the [promotion checks](docs/VERCEL_IMPLEMENTATION_PLAN.md)
+pass. [Current feature matrix](web/README.md#why-vercel-is-being-considered)
 
 ## Release flow
 
@@ -69,7 +75,7 @@ establish that either frontend or API actually serves the new release.
 Create a Docker Space using [backend/README.md](backend/README.md)'s front matter:
 `app_port: 8000` matches uvicorn. CI mirrors `backend/` and the Space builds
 [backend/Dockerfile](backend/Dockerfile)'s `hosted` target, which excludes ChromaDB
-and sets `VECTOR_BACKEND=qdrant`. CI mirrors a Dockerfile ending at this target.
+and sets `VECTOR_BACKEND=qdrant`. The hosted target is the Dockerfile's final stage, so a default Space build selects it.
 Use `HF_TOKEN` in `free-prod` and optional
 repository variables `HF_SPACE` and `FREE_API_BASE` to select the target.
 
@@ -97,14 +103,15 @@ version matches the version exercised by frontend CI.
 python3 .github/scripts/readiness.py \
   --api-base https://deeason-careerhub.hf.space \
   --frontend-url https://deeason-career.streamlit.app \
-  --require-redis --report-version --allow-missing-semantic \
+  --require-redis --report-version \
   --attempts 3
 ```
 
-This command verifies the current v4.4.3 deployment, requires Redis, and reports
-its missing semantic signal as unverified. For a release, remove
-`--allow-missing-semantic` and pass `--expected-version X.Y.Z`; model inference
-must then pass. Streamlit's runtime state **and** runtime health are checked.
+This read-only command requires Redis and semantic inference, and checks Streamlit's
+runtime state **and** runtime health. For a release, also pass
+`--expected-version X.Y.Z` and retain the deployment's source revision. The December 4
+deployment still uses the August version number, so version equality alone cannot
+distinguish those builds.
 
 | Symptom | Check and recovery |
 |---|---|
@@ -115,12 +122,11 @@ must then pass. Streamlit's runtime state **and** runtime health are checked.
 | Model unavailable | Inspect server logs and the saved model bundle; a healthy vector database does not prove inference |
 | Sign-in temporarily fails | Check API/Redis readiness; avoid clearing valid sessions during service errors |
 
-The new semantic health field is absent from released v4.4.3. The stronger checker
-will reject that older response until the matching backend change is deployed;
-this is missing evidence, not proof the old model is broken. A live v4.4.3 scoring
-sample passed on 2026-10-26.
+Older v4.4.3 deployments omitted semantic health. The backend deployed on December 4
+now reports it and passed inference checks, while retaining that same version number.
+A missing field is missing evidence, not proof the old model is broken.
 
-Scheduled warming uses `--allow-missing-semantic` for compatibility. This permits
+Scheduled warming still uses `--allow-missing-semantic` for legacy compatibility. This permits
 only an absent semantic field after independently confirming API version **4.4.3**,
 and reports it as unverified. A present failing semantic signal, missing datastore,
 or newer release without semantic health still fails. Release validation remains

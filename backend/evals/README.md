@@ -9,12 +9,12 @@ Unit tests catch implementation regressions; these evaluations exercise the mode
 ranking and consistency. Generation-quality and human-judge calibration suites
 remain planned work.
 
-**Latest verification: 7/7 gates passed on 2026-12-03** in the hosted image with
-networking disabled ([PR #223](https://github.com/deeason7/ai-career-hub/pull/223)).
-The separate [evaluation run](https://github.com/deeason7/ai-career-hub/actions/runs/47129863451)
-also verified the updated cache and artifact actions. The numeric table below is
-the dated October baseline, reproduced by the December 3 hosted-image run. See [measured baseline](#measured-baseline)
-for the scores and [measurement limits](#measurement-limits) for their scope.
+**Latest verification: 7/7 gates passed on 2026-12-04** in the hosted image built
+from `e4364e7`, with networking disabled.
+[Pipeline evidence](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
+The [December 3 evaluation run](https://github.com/deeason7/ai-career-hub/actions/runs/47129863451)
+also verified the updated cache and artifact actions. The December 4 run reproduced
+the numeric baseline below. See [measurement limits](#measurement-limits) for its scope.
 
 ## Running
 
@@ -85,8 +85,9 @@ yet expected to hold.
 ## Measured baseline
 
 Originally recorded **2026-08-21**, then reproduced on **October 27, 28 and 29, 2026**
-using fresh production `linux/amd64` images with networking disabled. The latest run
-used commit `6398697`, including PyJWT 2.15.0 and LangGraph 1.2.14 / SDK 0.4.6.
+using fresh production `linux/amd64` images with networking disabled. The last
+October run used `6398697`; the December 4 hosted-image run used `e4364e7` and
+reproduced the values below with the updated shared dependencies.
 All seven gates passed over the same twenty pairs with the packaged `all-MiniLM-L6-v2` model. These are
 controlled offline results, not deployed availability or a hiring prediction.
 

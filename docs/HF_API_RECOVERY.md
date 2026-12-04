@@ -1,16 +1,16 @@
 # Hugging Face API recovery
 
-The FastAPI deployment runs at `https://deeason-careerhub.hf.space`. The public Streamlit app and the Vercel frontend use the same backend. Recover the API first when both clients fail.
+The FastAPI deployment runs at `https://deeason-careerhub.hf.space`. The public Streamlit app uses this backend; the Vercel diagnostic preview reads its readiness. A writable Vercel test uses an isolated API. Check the configured upstream before diagnosing either client.
 
 ## Check the failure
 
-1. On the updated workflow on `develop`, open the **Keep Warm** run and read the **API and datastores**, **Streamlit runtime**, and **Lifecycle cleanup** jobs separately. API checks report dependency flags, API version, elapsed time, sanitized HTTP status, and failure class. The current 4.4.3 build omits semantic readiness. The explicit compatibility mode records that as unverified for this version. A present failing MiniLM signal fails the gate.
+1. On the current workflow on `main`, open the **Keep Warm** run and read the **API and datastores**, **Streamlit runtime**, and **Lifecycle cleanup** jobs separately. API checks report dependency flags, API version, elapsed time, sanitized HTTP status, and failure class. The December 4 deployment supplies semantic readiness and passed it. Older builds with the same 4.4.3 version omitted that field; compatibility mode labels those unverified. A present failing MiniLM signal fails the gate.
 2. Run the read-only check from the repo root if necessary. It may send more than one GET while the API is starting.
 
    ```sh
    python3 .github/scripts/readiness.py \
      --api-base https://deeason-careerhub.hf.space \
-     --require-redis --report-version --allow-missing-semantic \
+     --require-redis --report-version \
      --request-timeout 15 --retry-delay 15
    ```
 
@@ -28,8 +28,14 @@ The FastAPI deployment runs at `https://deeason-careerhub.hf.space`. The public 
 
 ## Cleanup and verification
 
-The scheduled workflow runs from the default branch. The v4.4.3 workflow on `main` at `695a753` can perform production cleanup when dispatched manually. For a read-only check of the live API, use the GET-only script above from `develop`.
+The scheduled workflow runs from `main`. Manual dispatch is read-only by default;
+only an intentional run from `main` with `run-cleanup=true` enables manual production
+cleanup. Daily cleanup is scheduled at 03:00 UTC. The script sends one POST and
+reports status, numeric counts or a safe failure class. If it times out, inspect
+backend logs before retrying. These controls are now on the default branch.
 
-The updated workflow on `develop` defaults manual dispatch to read-only and schedules cleanup at 03:00 UTC. After release, only an intentional manual run on `main` with `run-cleanup` enabled can trigger manual production cleanup. The updated script sends one POST and reports status, numeric counts or a safe failure class. If it times out, check the backend logs before retrying.
+The [December 4 deployment](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
+verified the rebuilt API and Streamlit runtime. A full application browser journey
+and naturally cold recovery measurement remain separate checks.
 
 During the first week after rollout, record cold-start recovery time and any failed auth or duplicate submissions using synthetic accounts. Verify the schedule is still active. Use the next natural sleep to measure recovery without pausing the live Space for a test. Keep the API configured on the Vercel preview isolated from production data during write tests. [Hugging Face lifecycle](https://huggingface.co/docs/hub/spaces-overview#lifecycle-management) · [GitHub schedules](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
