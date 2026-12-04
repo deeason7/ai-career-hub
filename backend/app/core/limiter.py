@@ -11,6 +11,14 @@ from urllib.parse import quote
 
 from slowapi import Limiter
 from slowapi.util import get_remote_address
+from starlette.requests import Request
+
+from app.core.proxy_client import trusted_proxy_client
+
+
+def rate_limit_key(request: Request) -> str:
+    return trusted_proxy_client(request) or get_remote_address(request)
+
 
 # TESTING=true (CI): bypass per-endpoint limits so slowapi doesn't interfere with assertions.
 _testing = os.getenv("TESTING", "false").lower() == "true"
@@ -36,14 +44,14 @@ if _redis_host and not _testing:
     # reporting ok. Fall back to per-process in-memory counting instead, and
     # swallow anything the fallback itself can't handle.
     limiter = Limiter(
-        key_func=get_remote_address,
+        key_func=rate_limit_key,
         storage_uri=_storage_uri,
         in_memory_fallback_enabled=True,
         swallow_errors=True,
     )
 else:
     # Local dev (no Redis) or CI — use in-memory storage.
-    limiter = Limiter(key_func=get_remote_address)
+    limiter = Limiter(key_func=rate_limit_key)
 
 
 def rate_limit(limit_string: str) -> Callable:
