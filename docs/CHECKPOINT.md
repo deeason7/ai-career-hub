@@ -2,7 +2,7 @@
 
 **Reviewed: 2026-12-03.** Production remains **v4.4.3**. The hosted-release checks
 and CI action updates are merged into `develop`; the product-focused housekeeping
-changes are being reconciled and revalidated before release.
+changes are consolidated and verified in [PR #223](https://github.com/deeason7/ai-career-hub/pull/223).
 [Project status](PROJECT_STATUS.md) distinguishes current and historical evidence.
 
 ## What changed
@@ -31,9 +31,9 @@ changes are being reconciled and revalidated before release.
 | Gate | Latest established evidence |
 |---|---|
 | Hosted integration baseline | PR #221: 359 backend passes, eight expected live-provider failures, installed-image audit and offline seven-gate scoring passed |
-| Next.js preview | 22 checks, production build and two-account Chrome journey against disposable services passed for PR #221 |
+| Next.js preview | 22 checks, production build and two-account Chrome journey against disposable services passed again for PR #223 |
 | CI action consolidation | PR #222: combined Pipeline, browser and on-demand scoring workflows passed |
-| Housekeeping changes | October checkpoint passed 363 backend, 63 frontend and 29 maintenance tests; combined current-branch CI must pass before merge |
+| Housekeeping changes | PR #223 at `fc0b082`: 372 backend, 63 frontend and 73 maintenance tests passed, with eight expected live-provider failures |
 | Live service | Streamlit runtime responds; API datastores recovered after one transient Redis failure on December 3 |
 | Public Vercel cutover | Pending: the public alias serves the previous Expo application; protected previews are separate |
 | Production release | Pending version bump, deployment, exact-version readiness and full browser smoke |

@@ -197,6 +197,11 @@ Service metadata. **No auth.**
 Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 
 #### `GET /health/warm`
+
+The unreleased response includes `web_proxy`: `ok` when a valid signed client proof
+was verified, otherwise `unverified`. This signal is required by the Vercel
+production readiness gate; it does not replace authentication or datastore checks.
+
 Deep warm-up probe. **No auth.** · Rate limit: 30/min. Touches Postgres (`SELECT 1`), Redis (`PING`), the configured vector store, and the shared sentence-transformers encoder. The semantic check performs inference and validates its 384-dimensional output. Blocking vector/model work runs outside the request event loop. Returns `200` with per-dependency status; monitors must inspect the body, since HTTP success alone does not establish readiness.
 
 ```json

@@ -28,11 +28,18 @@ were removed after ancestry or patch-equivalence review, with a restorable backu
 The protected Next.js preview covers landing, sessions and tracking. The public
 Vercel alias still serves an older Expo build. Production cutover awaits full
 feature parity, isolated hosted validation, provider configuration and a reviewed
-release. The housekeeping integration is being revalidated against this current
-baseline; October results below apply only to their original revisions.
+release.
+
+The combined housekeeping revision `fc0b082` in
+[PR #223](https://github.com/deeason7/ai-career-hub/pull/223) passed **372 backend,
+63 frontend and 73 maintenance tests**, with eight expected live-provider failures.
+The hosted-image audit found no known vulnerabilities in its resolved Python
+inventory; all seven offline scoring gates and the web/browser checks passed.
+[Combined Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/47133499287) ·
+[Browser integration](https://github.com/deeason7/ai-career-hub/actions/runs/47133499437)
+October results below apply only to their original revisions.
 
 ## Historical evidence
-
 
 The core job-application workspace, Streamlit redesign, and first ATS evaluation
 suite have shipped. The current work establishes a clean documentation/security

@@ -76,10 +76,9 @@ release is missing health evidence, not proof its model cannot score.
 a legacy Chroma target for local/AWS use. Both share dependency constraints and the
 saved MiniLM model. The build checks offline inference as the non-root serving user.
 
-PR #221 passed 359 backend tests with eight expected live-provider failures on
-2026-12-03. Its installed hosted-image audit, seven offline scoring gates and the
-web browser integration also passed. The consolidated housekeeping suite adds
-session, JWT and sanitization regressions; use its current CI result before release.
+PR #223 at `fc0b082` passed 372 backend tests with eight expected live-provider
+failures on 2026-12-03. Its hosted-image audit, seven offline scoring gates, 63
+Streamlit tests, 73 maintenance tests and web browser integration also passed.
 
 These results describe unreleased changes. See
 [project status](https://github.com/deeason7/ai-career-hub/blob/develop/docs/PROJECT_STATUS.md)

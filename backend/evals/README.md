@@ -10,10 +10,10 @@ ranking and consistency. Generation-quality and human-judge calibration suites
 remain planned work.
 
 **Latest verification: 7/7 gates passed on 2026-12-03** in the hosted image with
-networking disabled ([PR #221](https://github.com/deeason7/ai-career-hub/pull/221)).
+networking disabled ([PR #223](https://github.com/deeason7/ai-career-hub/pull/223)).
 The separate [evaluation run](https://github.com/deeason7/ai-career-hub/actions/runs/47129863451)
 also verified the updated cache and artifact actions. The numeric table below is
-the dated October baseline; do not compare runtime versions without a fresh report. See [measured baseline](#measured-baseline)
+the dated October baseline, reproduced by the December 3 hosted-image run. See [measured baseline](#measured-baseline)
 for the scores and [measurement limits](#measurement-limits) for their scope.
 
 ## Running

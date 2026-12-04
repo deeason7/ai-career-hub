@@ -54,10 +54,10 @@ works when a job site blocks fetching.
 | Evidence | Result | Scope |
 |---|---|---|
 | Application workflow | Upload → match → saved letter → refinement → PDF → tracker | Deployed synthetic API journey, 2026-10-26; browser interactions remain to be checked |
-| Hosted integration baseline | **359 backend tests passed**, 8 expected live-LLM failures | PR #221, 2026-12-03; installed-image audit and offline scoring passed |
-| Web preview | **22 checks passed** and a two-account browser journey completed | Next.js production build with disposable PostgreSQL, Redis and Qdrant; PR #221 |
-| Scoring evaluation | **7/7 gates passed across 20 pairs** | Real MiniLM model in the production image with networking disabled, 2026-10-29 |
-| Consistent fit feedback | Irrelevant posting boilerplate caused **0 points of drift**, down from 3.5 | Controlled synthetic benchmark; reproduced in the October 29 image |
+| Regression checks | **372 backend, 63 frontend and 73 maintenance tests passed**; 8 expected live-LLM failures | Combined housekeeping revision `fc0b082`, PR #223, 2026-12-03 |
+| Web preview | **22 checks passed** and a two-account browser journey completed | Next.js production build with disposable PostgreSQL, Redis and Qdrant; PR #223 |
+| Scoring evaluation | **7/7 gates passed across 20 pairs** | Real MiniLM model in the hosted image with networking disabled, 2026-12-03 |
+| Consistent fit feedback | Irrelevant posting boilerplate caused **0 points of drift**, down from 3.5 | Controlled synthetic benchmark; reproduced in the December 3 image |
 
 The latest release is **v4.4.3**. The public demo remains Streamlit. A separate
 [Next.js preview](web/README.md) covers sign-in and application tracking; upload,
