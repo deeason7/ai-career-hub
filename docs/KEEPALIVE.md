@@ -2,6 +2,19 @@
 
 [Deployment guide](../DEPLOYMENT.md) · [Workflow](../.github/workflows/keepwarm.yml) · [Checker](../.github/scripts/readiness.py)
 
+## Current activation — December 4, 2026
+
+The corrected workflow is now on `main` after PR #224.
+The [07:40 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381)
+passed API, database, Redis, Qdrant, semantic inference and Streamlit runtime checks.
+The [20:35 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/47420030886)
+later passed the API but found Streamlit asleep on three attempts. The checker
+correctly failed even though the hosting page returned HTTP 200; this guide does
+not establish a subsequent recovery.
+The current backend now supplies semantic health despite retaining the version
+number 4.4.3. Historical missing-semantic warnings below describe older deployments.
+Manual checks default to read-only; daily lifecycle cleanup has its own job.
+
 ## Diagnosis, 2026-11-15
 
 Career Hub had multiple failure classes. A healthy hosting edge did not establish
@@ -64,7 +77,7 @@ make docs-check
 python3 .github/scripts/readiness.py \
   --api-base https://deeason-careerhub.hf.space \
   --frontend-url https://deeason-career.streamlit.app \
-  --allow-missing-semantic
+  --require-redis --report-version
 ```
 
 The regression suite covers success, every dependency failure, legacy compatibility,
@@ -109,5 +122,6 @@ long-term hosting/availability change require the normal authorized review path.
 
 Readiness checks do not prove browser login, generation/QA, vector retrieval quality,
 complete document deletion, or continuous uptime. Sleeping/suspended providers may
-require account-console or viewer recovery. Missing v4.4.3 semantic telemetry remains
-an explicitly reported limitation until the corresponding backend is deployed.
+require account-console or viewer recovery. Missing semantic telemetry was an explicitly reported limitation of the older
+v4.4.3 deployment. The December 4 source now supplies it; retain commit and run
+evidence because the version string did not change.

@@ -5,6 +5,11 @@
 Build changes around a completed applicant task. This guide covers local setup,
 verification, and the branch/review conventions for this portfolio project.
 
+Start with the [sample application walkthrough](docs/DEMO.md) to understand the
+existing workflow. Streamlit is the public product; the Next.js work remains
+incomplete, and hosted previews permit diagnostics only unless an isolated API
+is configured. [Feature scope](web/README.md#why-vercel-is-being-considered)
+
 ---
 
 ## Branch Strategy

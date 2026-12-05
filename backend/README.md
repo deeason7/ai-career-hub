@@ -67,8 +67,9 @@ QA, revisions, PDF, and tracker handoff; these are separate workflows today.
 | `GET /health/warm` | Database, Redis, vector-store, and semantic inference checks; inspect JSON even on HTTP 200 |
 | `/api/v1/*` | Application routes; see the API reference for auth and task contracts |
 
-Semantic readiness is newer than deployed v4.4.3. A missing semantic field in that
-release is missing health evidence, not proof its model cannot score.
+The December 4 deployment includes semantic readiness and passed it. Earlier
+builds also labeled v4.4.3 lacked this field. Keep the source revision with health
+evidence; the version string alone cannot distinguish those deployments.
 
 ## Builds and verified baseline
 
@@ -76,10 +77,12 @@ release is missing health evidence, not proof its model cannot score.
 a legacy Chroma target for local/AWS use. Both share dependency constraints and the
 saved MiniLM model. The build checks offline inference as the non-root serving user.
 
-PR #223 at `fc0b082` passed 372 backend tests with eight expected live-provider
-failures on 2026-12-03. Its hosted-image audit, seven offline scoring gates, 63
-Streamlit tests, 73 maintenance tests and web browser integration also passed.
+The [December 4 Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
+on `main` at `e4364e7` passed 372 backend tests with eight expected live-provider
+failures, plus Streamlit and maintenance checks. The installed hosted Python-package
+audit and all seven offline scoring gates passed. The Space rebuild then passed
+strict dependency/model and frontend-runtime checks.
 
-These results describe unreleased changes. See
-[project status](https://github.com/deeason7/ai-career-hub/blob/develop/docs/PROJECT_STATUS.md)
-for dated deployment evidence and remaining release checks.
+The API still reports 4.4.3; no version bump accompanied that deployment.
+See [project status](https://github.com/deeason7/ai-career-hub/blob/develop/docs/PROJECT_STATUS.md)
+for source/release identity and the remaining full-browser verification.

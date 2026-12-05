@@ -9,7 +9,8 @@ The format is lightweight [MADR](https://adr.github.io/madr/). Preserve the orig
 date and decision. Dated implementation clarifications can correct drift; a changed
 architectural decision requires a new record that supersedes the old one.
 
-Reviewed against the code on 2026-10-26. Provider settings and deploy status belong in
+Reviewed again on 2026-12-04; the original decisions and dated clarifications remain.
+Provider settings and deploy status belong in
 [configuration](../CONFIGURATION.md) and [project status](../PROJECT_STATUS.md),
 so an old provider/model choice here is not an uptime claim.
 

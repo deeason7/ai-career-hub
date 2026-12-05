@@ -1,18 +1,24 @@
 # Dependency review
 
-**Current integration update: 2026-12-03.** The inventory below preserves the October
-review. The hosted Qdrant image now uses updated PyTorch, Transformers and
-sentence-transformers constraints, excludes Chroma, and passes an installed-package
-`pip-audit` without advisory exclusions plus offline model evaluation.
-[PR #221](https://github.com/deeason7/ai-career-hub/pull/221) ·
-[Pipeline evidence](https://github.com/deeason7/ai-career-hub/actions/runs/47031174691)
+**Current deployment update: 2026-12-04.** The inventory below is historical
+October evidence. The current hosted Qdrant image uses updated PyTorch, Transformers
+and sentence-transformers constraints and excludes Chroma. Its installed Python
+packages passed `pip-audit` without advisory exclusions, followed by offline model
+evaluation, on `main` at `e4364e7`.
+[Pipeline and deployment evidence](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
 
 The shared manifest includes PyJWT 2.15.0, LangGraph 1.2.14 / SDK 0.4.6,
 PyMuPDF 1.28.0, BeautifulSoup 4.15.0, greenlet >=3.5.3 and ReportLab 5.0.0.
 Redis remains 7.4.1 with `limits[redis]`; its separate major upgrade needs review.
+These changes are included in the rebuilt backend deployed on December 4, which
+still reports v4.4.3. No audit of the live container's installed inventory was run.
 The local/AWS legacy profile retains Chroma and is audited before an armed AWS
-release. These changes remain unreleased. OS packages, frontend dependencies,
-default-branch alerts and deployed versions still need their own reconciliation.
+release. OS packages, frontend dependencies and individual default-branch alerts
+still need their own reconciliation.
+
+The dispositions below describe the October review, including fixes that were
+unreleased at that time. This update supersedes those release-status statements;
+it does not turn historical package versions or alert counts into a current inventory.
 
 [Security](../SECURITY.md) · [Checkpoint](CHECKPOINT.md) · [Refactoring plan](REFACTORING_PLAN.md)
 

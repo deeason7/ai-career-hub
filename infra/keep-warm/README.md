@@ -13,6 +13,11 @@ Keep Warm now has one maintained probe implementation,
 daily document cleanup. Its schedule runs from the repository's default branch;
 changes on another branch take effect only after the approved merge.
 
+The corrected checker reached `main` through PR #224 on December 4, 2026.
+That day's [scheduled run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381)
+passed API/dependency, semantic-inference and Streamlit-runtime checks. See
+[current evidence](../../docs/PROJECT_STATUS.md); this is not a continuous uptime claim.
+
 An independent scheduler can execute the same Python checker from a reviewed
 checkout. Reuse that implementation and its exit status instead of copying its
 HTTP or dependency rules. Keep authenticated cleanup separate and avoid enabling

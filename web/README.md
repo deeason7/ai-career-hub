@@ -1,6 +1,48 @@
 # Career Hub web
 
-Next.js frontend for the existing FastAPI service. This first slice covers sign-in, session refresh, sign-out, and the job tracker.
+**Development preview, not the public product demo.** Use the
+[Streamlit app](https://deeason-career.streamlit.app) and [sample walkthrough](../docs/DEMO.md)
+to try Career Hub's application workflows.
+
+This directory implements a Next.js frontend for the existing FastAPI service.
+Sign-in, session refresh, sign-out and tracker operations have been tested against
+disposable services. The protected hosted preview defaults to **readiness only**:
+account and tracker routes are disabled without a separate test API.
+
+## Why Vercel is being considered
+
+The intended benefit is a browser interface with more control over navigation,
+responsive layouts and session handling, while reusing the same API and records.
+It must let a visitor complete the same application tasks before replacing Streamlit.
+A second URL or a successful health response does not deliver that benefit.
+
+| Workflow | Streamlit implementation | Next.js implementation |
+|---|---|---|
+| Registration | Available | Not implemented |
+| Sign-in, renewal, sign-out | Available | Tested with an isolated API; disabled in the read-only hosted preview |
+| Tracker list/create/edit/delete | Available | Tested with an isolated API; disabled in the read-only hosted preview |
+| Résumé upload and selection | Available | Not implemented |
+| Job match and interview preparation | Available | Not implemented |
+| Saved letters, QA, revisions and PDF | Available | Not implemented |
+| Quick Apply analysis | Available; transient draft | Not implemented |
+
+These are implementation boundaries, not a fresh full-browser certification.
+The backend remains on Hugging Face, so Vercel alone cannot resolve backend or
+provider outages. See [current deployment evidence](../docs/PROJECT_STATUS.md).
+
+## Understanding the readiness response
+
+Opening `/api/readiness` returns JSON, for example:
+
+```json
+{"status":"ready","semantic":"legacy-unverified"}
+```
+
+That older result means basic readiness was accepted without semantic-inference
+evidence. It does not mean the product is ready to use. The current API supplies
+semantic health; old preview deployments can still differ. The preview root may
+require Vercel sign-in, and the public alias still served old Expo HTML in the
+December 4 check. Do not share either as a complete Career Hub demo.
 
 ## Development
 
@@ -10,7 +52,7 @@ Use `npm test`, `npm run typecheck`, and `npm run build` to check a change.
 
 ## Preview
 
-The [protected develop preview](https://ai-career-hub-git-develop-deeason.vercel.app) uses the live API for read-only readiness. Vercel tracks `main` for Production. The public app still runs on Streamlit. [Current deployment and release gates](../DEPLOYMENT.md#vercel-web)
+The [protected diagnostic preview](https://ai-career-hub-git-develop-deeason.vercel.app) uses the live API for read-only readiness. Vercel tracks `main` for Production, but a Git merge does not establish a working public alias or feature parity. [Current deployment and release gates](../DEPLOYMENT.md#vercel-web)
 
 Set the Vercel root directory to `web/` and enable Vercel Authentication for
 Preview. Set `CAREER_HUB_API_ORIGIN=https://deeason-careerhub.hf.space` in the

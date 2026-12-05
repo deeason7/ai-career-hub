@@ -4,17 +4,19 @@
 
 **From a job posting to a reviewed application and a clear next step.**
 
-New here? Follow the [first-application walkthrough](../README.md#try-your-first-application)
-with synthetic sample data. For a local workspace, start with
+New here? [Try the guided demo](DEMO.md) with a fictional résumé and posting.
+It includes downloads, a refinement prompt, expected results, and recovery tips. For a local workspace, start with
 [setup and troubleshooting](../CONTRIBUTING.md#running-locally).
 
 Each topic below has one primary guide. The status and checkpoint pages distinguish
-the deployed release from verified, unreleased changes; the changelog preserves history.
+deployed source, tagged releases, isolated tests and unfinished work; the changelog
+preserves history. Deployment evidence was reviewed on **December 4, 2026**.
 
 ## Understand the product
 
 | Document | Use it to |
 |---|---|
+| [Guided demo](DEMO.md) | Try the actual Streamlit product with fictional data; understand what to expect and what remains incomplete |
 | [Product brief](PRODUCT.md) | Understand the candidate's problem, current workflow, product boundaries, and how user value will be measured |
 | [Project status](PROJECT_STATUS.md) | Check what was verified, which release is deployed, and what remains before a new release |
 | [Cleanup checkpoint](CHECKPOINT.md) | Review the cleaned baseline, verification results, and unresolved gates |
@@ -37,7 +39,7 @@ the deployed release from verified, unreleased changes; the changelog preserves 
 
 | Document | Use it to |
 |---|---|
-| [Next.js preview operations](../web/README.md) | Configure isolated services, sessions, readiness and browser checks |
+| [Next.js preview operations](../web/README.md) | Understand why the hosted preview is diagnostic-only; configure isolated session/tracker tests |
 | [Deployment and recovery](../DEPLOYMENT.md) | Run the active hosted deployment, verify readiness, and recover sleeping services |
 | [Security](../SECURITY.md) | Review controls, known limitations, and vulnerability-reporting instructions |
 | [Dependency review](DEPENDENCY_REVIEW.md) | Review dated package findings, the JWT fix, and the remaining security release gate |
@@ -45,6 +47,17 @@ the deployed release from verified, unreleased changes; the changelog preserves 
 | [AWS operating procedures](deployment/AWS.md) | Consult the retained deployment and wake/sleep procedures when working on that optional target |
 | [Keepalive diagnosis](KEEPALIVE.md) | Distinguish provider outages from probe defects, reproduce regressions, and verify the active schedule |
 | [Retired alternative scheduler](../infra/keep-warm/README.md) | Understand why the duplicate worker was removed and use the canonical checker |
+
+## Hosting plans and historical assessments
+
+These guides describe proposed work and dated provider research. They are not
+evidence that the Vercel interface is complete. Recheck provider limits and pricing
+before making a hosting decision.
+
+- [Vercel implementation plan](VERCEL_IMPLEMENTATION_PLAN.md): intended frontend parity and promotion gates.
+- [Vercel hosting assessment](VERCEL_HOBBY_READINESS.md): November 27 feasibility research.
+- [API reliability plan](HF_API_RELIABILITY_PLAN.md): recovery design and remaining observation work.
+- [API recovery runbook](HF_API_RECOVERY.md): current troubleshooting commands.
 
 ## Keep references current
 

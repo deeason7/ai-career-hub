@@ -1,10 +1,15 @@
 # AI Career Hub Vercel Hobby readiness
 
-> December 3 update: hosted checks and CI action consolidation are merged into
-> `develop`. Streamlit is serving again; a transient Redis error cleared on retry.
-> Vercel's public alias still serves the older Expo app. The dated assessment below
-> is historical; use [current status](PROJECT_STATUS.md) and the
-> [preview runbook](../web/README.md) for implementation and remaining release gates.
+> **December 4 status:** PR #224 reached `main` and the backend deployment passed,
+> including semantic inference and Streamlit runtime checks. The version still reads
+> 4.4.3. Vercel's hosted preview remains diagnostic-only by default; the public alias
+> still served old Expo HTML. Documentation is the current priority before more
+> Vercel implementation. Use [current evidence](PROJECT_STATUS.md) and the
+> [feature matrix](../web/README.md#why-vercel-is-being-considered).
+>
+> The dated research and observations below are historical. Provider prices and
+> limits require a fresh check before a hosting decision. Proposed capabilities
+> and promotion criteria are not completed product features.
 
 **Reviewed November 27, 2026.** Vercel Hobby is viable for a personal portfolio site or a rebuilt browser frontend backed by the current API. A full migration of the existing Streamlit and FastAPI application is a **no-go as-is**. Vercel can build the two Dockerfiles on Hobby through its Container Runtime beta, but the resulting services run as bounded Functions. Streamlit session continuity, 5 MiB uploads, background job completion, and database migrations need explicit solutions before a full cutover. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Container Runtime](https://vercel.com/docs/functions/runtimes/container)
 
