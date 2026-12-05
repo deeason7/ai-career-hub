@@ -58,9 +58,9 @@ workflow above for a saved application. Some job sites also block URL fetching.
 
 ## What works today
 
-**Deployment checked December 4, 2026:** the Streamlit runtime and the API's
-database, Redis, vector storage, and semantic inference checks passed.
-[Dated evidence and limits](docs/PROJECT_STATUS.md)
+**Availability checked December 4, 2026:** deployment and morning runtime checks
+passed. At 20:35 UTC, the API passed again but Streamlit was asleep. You may need
+to use its wake button before trying the demo. [Dated evidence and limits](docs/PROJECT_STATUS.md)
 
 | Surface | What to expect |
 |---|---|

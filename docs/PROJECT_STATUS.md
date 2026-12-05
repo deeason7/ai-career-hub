@@ -11,8 +11,12 @@ The API still reports **4.4.3**; the latest tag is also **v4.4.3**.
 work into `main` on December 4 at 03:13 UTC. The [main deployment run](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
 rebuilt the Hugging Face Space and passed strict API/dependency checks, including
 semantic inference, plus the Streamlit runtime check at 03:22 UTC.
-The [Keep Warm run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381) passed again at 07:40 UTC. These are
-point-in-time observations, not a guarantee of continuous uptime or generation quality.
+The [morning Keep Warm run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381)
+passed again at 07:40 UTC. A [later run](https://github.com/deeason7/ai-career-hub/actions/runs/47420030886)
+at **20:35 UTC** passed API/dependency checks but failed the frontend check:
+Streamlit reported itself asleep on all three attempts. No recovery after that
+sample is established here. Open the app and use its wake control if prompted.
+These observations do not guarantee continuous uptime or generation quality.
 
 The merge did **not** bump the five version markers or create a new release tag.
 Both the August release and this newer deployment report `4.4.3`. Use the source
@@ -21,7 +25,7 @@ finalization remain follow-up work; the backend deployment itself is no longer p
 
 | Surface | Current evidence | What a visitor can use |
 |---|---|---|
-| [Streamlit](https://deeason-career.streamlit.app) | Serving runtime passed the December 4 deployment and scheduled checks | Public application workspace; account required; providers may sleep |
+| [Streamlit](https://deeason-career.streamlit.app) | Passed early December 4 checks, then reported asleep at 20:35 UTC | Public application workspace; account required; use its wake control if prompted |
 | Hugging Face API | Database, Redis, Qdrant and semantic inference reported `ok`; direct December 4 health GET also returned semantic `ok` | Backend services; health JSON is not the product interface |
 | Protected Vercel preview | Anonymous root requests redirect to Vercel sign-in; configured for read-only readiness without a distinct test API | Diagnostic preview, not a usable alternative to Streamlit |
 | Public Vercel alias | December 4 root GET still returned HTML titled `expo-app` | Old build, not the advertised Career Hub demo |
@@ -51,7 +55,7 @@ and [operating plan](VERCEL_IMPLEMENTATION_PLAN.md).
 | Hosted Python dependency audit | No known vulnerabilities reported, without advisory exclusions | Installed Qdrant-image Python packages; not an OS, frontend or live-container inventory audit |
 | Offline MiniLM evaluation | **7/7 gates, 20 synthetic pairs**; minimum strong/weak gap **34.2 points**, strong/related **29.6 points**, boilerplate drift **0** | Hosted image, network disabled; small corpus used for calibration |
 | Next.js build and browser integration | **22 checks**, plus two-account session/tracker journey | Disposable API, PostgreSQL, Redis and Qdrant; not full hosted feature parity |
-| Production readiness | API, all required dependencies and Streamlit runtime passed | No new account, generation or PDF journey performed after this deployment |
+| Production readiness | Deployment and 07:40 checks passed; at 20:35 the API passed and Streamlit was asleep | Readiness is time-specific; no new account, generation or PDF journey performed after this deployment |
 
 Application/image evidence: [main deployment run](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108).
 Web evidence: [PR #224 browser run](https://github.com/deeason7/ai-career-hub/actions/runs/47256057239).

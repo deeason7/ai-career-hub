@@ -7,6 +7,10 @@
 The corrected workflow is now on `main` after PR #224.
 The [07:40 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381)
 passed API, database, Redis, Qdrant, semantic inference and Streamlit runtime checks.
+The [20:35 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/47420030886)
+later passed the API but found Streamlit asleep on three attempts. The checker
+correctly failed even though the hosting page returned HTTP 200; this guide does
+not establish a subsequent recovery.
 The current backend now supplies semantic health despite retaining the version
 number 4.4.3. Historical missing-semantic warnings below describe older deployments.
 Manual checks default to read-only; daily lifecycle cleanup has its own job.
