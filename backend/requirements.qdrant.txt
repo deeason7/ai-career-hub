@@ -49,7 +49,7 @@ python-magic==0.4.27
 reportlab==5.0.0
 
 # --- Security ---
-bcrypt==4.2.0
+bcrypt==5.1.0
 PyJWT==2.15.0
 cryptography>=49.0.0
 # PyTorch depends on setuptools at runtime.
