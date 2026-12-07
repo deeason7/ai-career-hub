@@ -18,7 +18,7 @@ greenlet>=3.5.3
 # --- Session / Rate Limiting ---
 # Resolve the Redis client against the versions supported by SlowAPI's storage backend.
 limits[redis]>=5.8.0
-redis==7.4.1
+redis==8.2.0
 
 # --- AI & NLP ---
 langchain-community==0.4.2
