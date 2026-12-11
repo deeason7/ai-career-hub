@@ -1,16 +1,23 @@
 import asyncio
 import logging
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
+from functools import cache
+from pathlib import Path
 
 import sentry_sdk
+from alembic.config import Config as AlembicConfig
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
+from sqlalchemy import text
 from sqlalchemy.exc import InterfaceError, OperationalError
 
 from app.api.v1.api import api_router
@@ -21,6 +28,22 @@ from app.core.proxy_client import trusted_proxy_client
 from app.services.llm_client import check_ollama_model
 
 logger = logging.getLogger(__name__)
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+ALEMBIC_CONFIG_PATH = BACKEND_ROOT / "alembic.ini"
+
+
+def _read_source_tree(path: Path) -> str | None:
+    try:
+        with path.open("rb") as source:
+            tree = source.read(66).removesuffix(b"\n")
+    except OSError:
+        return None
+    if re.fullmatch(rb"(?:[0-9a-f]{40}|[0-9a-f]{64})", tree):
+        return tree.decode("ascii")
+    return None
+
+
+BUILD_SOURCE_TREE = _read_source_tree(BACKEND_ROOT / "SOURCE_TREE")
 
 if settings.SENTRY_DSN:
     sentry_sdk.init(
@@ -37,11 +60,14 @@ if settings.PRODUCTION and not settings.ADMIN_SECRET:
     )
 
 
+@cache
+def _expected_migration_heads() -> frozenset[str]:
+    return frozenset(ScriptDirectory.from_config(AlembicConfig(ALEMBIC_CONFIG_PATH)).get_heads())
+
+
 async def _run_migrations_when_db_ready() -> None:
     """Wait for the DB then run alembic upgrade head; retries every 5s for up to 10 min."""
     from alembic import command as alembic_command
-    from alembic.config import Config as AlembicConfig
-    from sqlalchemy import text
 
     MAX_ATTEMPTS = 120  # 120 × 5s = 10 minutes max wait
     loop = asyncio.get_running_loop()
@@ -67,7 +93,7 @@ async def _run_migrations_when_db_ready() -> None:
                 "[startup] DB reachable after %d attempt(s) — running alembic upgrade head",
                 attempt + 1,
             )
-            cfg = AlembicConfig("/app/alembic.ini")
+            cfg = AlembicConfig(ALEMBIC_CONFIG_PATH)
             await loop.run_in_executor(None, alembic_command.upgrade, cfg, "head")
             logger.info("[startup] alembic upgrade head: OK")
             return
@@ -240,12 +266,19 @@ async def health():
 @rate_limit("30/minute")
 async def health_warm(request: Request):
     """Probe storage and semantic inference without blocking the event loop."""
-    from sqlalchemy import text
-
     db_state = {"status": "ok", "detail": None}
     try:
         async with async_engine.connect() as conn:
-            await conn.execute(text("SELECT 1"))
+            if settings.PRODUCTION:
+                expected_heads = await asyncio.to_thread(_expected_migration_heads)
+                current_heads = await conn.run_sync(
+                    lambda sync_conn: set(MigrationContext.configure(sync_conn).get_current_heads())
+                )
+                if not expected_heads or current_heads != expected_heads:
+                    logger.warning("Database schema does not match this build's migration heads")
+                    db_state = {"status": "down", "detail": "SchemaRevisionMismatch"}
+            else:
+                await conn.execute(text("SELECT 1"))
     except Exception as exc:
         logger.exception("Database warm probe failed")
         db_state = {"status": "down", "detail": type(exc).__name__}
@@ -286,7 +319,7 @@ async def health_warm(request: Request):
 
     semantic_state = await asyncio.to_thread(semantic_healthcheck)
 
-    return {
+    body = {
         "api": "ok",
         "db": db_state,
         "redis": redis_state,
@@ -295,3 +328,6 @@ async def health_warm(request: Request):
         "web_proxy": "ok" if trusted_proxy_client(request) else "unverified",
         "ts": int(time.time()),
     }
+    if settings.PRODUCTION and BUILD_SOURCE_TREE is not None:
+        body["source_tree"] = BUILD_SOURCE_TREE
+    return body

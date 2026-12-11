@@ -120,7 +120,7 @@ jobs:
 
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.11"
           cache: pip
           cache-dependency-path: |
             frontend/requirements.txt
@@ -391,38 +391,42 @@ jobs:
         run: pip install "huggingface_hub>=0.25" requests
 
       - name: Mirror backend/ to the Space
+        id: mirror-backend
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE: ${{ vars.HF_SPACE || 'Deeason/careerhub' }}
+        shell: bash
         run: |
-          python - <<'PY'
+          source_tree=$(git rev-parse HEAD:backend)
+          staged_backend=$(mktemp -d "$RUNNER_TEMP/hf-backend.XXXXXX")
+          git archive "$source_tree" | tar -xf - -C "$staged_backend"
+          printf '%s\n' "$source_tree" > "$staged_backend/SOURCE_TREE"
+
+          python - "$staged_backend" <<'PY'
           import os
+          import sys
           from huggingface_hub import HfApi
 
           api = HfApi(token=os.environ["HF_TOKEN"])
           api.upload_folder(
               repo_id=os.environ["HF_SPACE"],
               repo_type="space",
-              folder_path="backend",
+              folder_path=sys.argv[1],
               commit_message="Sync backend from GitHub",
               # Mirror: drop anything on the Space that no longer exists here.
               delete_patterns=["*"],
-              ignore_patterns=[
-                  "**/__pycache__/**",
-                  "**/.pytest_cache/**",
-                  "**/.ruff_cache/**",
-                  "*.pyc",
-                  ".env",
-              ],
+              ignore_patterns=[".env"],
           )
           print(f"Synced backend/ -> {os.environ['HF_SPACE']}")
           PY
+          printf 'source-tree=%s\n' "$source_tree" >> "$GITHUB_OUTPUT"
 
-      - name: Wait for the Space rebuild and verify health
+      - name: Wait for the Space rebuild and verify API readiness
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE: ${{ vars.HF_SPACE || 'Deeason/careerhub' }}
           API_BASE: ${{ vars.FREE_API_BASE || 'https://deeason-careerhub.hf.space' }}
+          EXPECTED_SOURCE_TREE: ${{ steps.mirror-backend.outputs.source-tree }}
         run: |
           python - <<'PY'
           import os
@@ -431,6 +435,8 @@ jobs:
           import sys
           import time
           from pathlib import Path
+
+          import requests
           from huggingface_hub import HfApi
 
           api = HfApi(token=os.environ["HF_TOKEN"])
@@ -444,11 +450,28 @@ jobs:
           start = time.time()
           deadline = start + 12 * 60
           seen_building = False
+          wake_requested = False
           stage = ""
           while time.time() < deadline:
               stage = str(api.get_space_runtime(space).stage)
               if stage in fatal:
                   sys.exit(f"Space entered {stage}")
+              if stage == "STOPPED" and not wake_requested:
+                  # A no-op sync cannot wake an idle Space. A normal visit can.
+                  wake_requested = True
+                  print("Space is stopped; requesting public liveness")
+                  try:
+                      with requests.Session() as session:
+                          session.trust_env = False
+                          with session.get(
+                              f"{base.rstrip('/')}/health",
+                              timeout=10,
+                              allow_redirects=False,
+                              stream=True,
+                          ):
+                              pass
+                  except requests.RequestException as exc:
+                      print(f"Space wake request did not complete: {type(exc).__name__}")
               if "BUILDING" in stage:
                   seen_building = True
               elif stage == "RUNNING" and (seen_building or time.time() - start > 180):
@@ -458,17 +481,40 @@ jobs:
               sys.exit(f"Space still {stage} after 12 minutes")
           print(f"Space runtime: RUNNING (rebuild observed: {seen_building})")
 
-          # Verify the expected release and every required dependency; upload
-          # success and a RUNNING control-plane state alone are insufficient.
+          # The serving build must report the same backend tree as the mirror.
           config = Path("backend/app/core/config.py").read_text()
           version = re.search(r'VERSION: str = "([^"]+)"', config).group(1)
           subprocess.run(
               [
                   sys.executable, ".github/scripts/readiness.py",
                   "--api-base", base,
-                  "--frontend-url", "https://deeason-career.streamlit.app",
-                  "--expected-version", version, "--require-redis",
+                  "--expected-version", version,
+                  "--expected-source-tree", os.environ["EXPECTED_SOURCE_TREE"],
+                  "--require-redis",
               ],
               check=True,
           )
           PY
+
+  streamlit-runtime:
+    name: Check public Streamlit runtime
+    needs: deploy-free
+    # Streamlit redeploys independently. Report its availability even if the API deploy fails.
+    if: ${{ !cancelled() && (needs.deploy-free.result == 'success' || needs.deploy-free.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      FRONTEND_URL: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Validate frontend runtime
+        run: |
+          timeout 150s python .github/scripts/readiness.py \
+            --frontend-url "$FRONTEND_URL" --request-timeout 15 --retry-delay 15

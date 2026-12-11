@@ -20,6 +20,7 @@ SPEC = importlib.util.spec_from_file_location(
 readiness = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(readiness)
 SENTINEL = "private-provider-session-do-not-log"
+SOURCE_TREE = "a" * 40
 
 
 def healthy() -> dict:
@@ -118,6 +119,72 @@ class ReadinessTests(unittest.TestCase):
             result = readiness.probe("https://api.example", None, "4.4.4")
         self.assertFalse(result["ok"])
         self.assertIn("expected 4.4.4", result["checks"]["api"]["problems"][0])
+
+    def test_deployment_gate_distinguishes_builds_with_the_same_version(self):
+        for source_tree, ready in ((SOURCE_TREE, True), ("b" * 40, False)):
+            with (
+                self.subTest(source_tree=source_tree),
+                patch.object(
+                    readiness,
+                    "get",
+                    side_effect=[
+                        json.dumps({**healthy(), "source_tree": source_tree}).encode(),
+                        b'{"version":"4.4.3"}',
+                    ],
+                ),
+            ):
+                result = readiness.probe(
+                    "https://api.example", None, "4.4.3", expected_source_tree=SOURCE_TREE
+                )
+            self.assertEqual(result["ok"], ready)
+            self.assertEqual(result["checks"]["api"]["source_tree"], source_tree)
+
+    def test_source_tree_is_optional_for_monitoring_and_sanitized_on_failure(self):
+        for body in (healthy(), {**healthy(), "source_tree": SENTINEL}):
+            with (
+                self.subTest(body=body),
+                patch.object(readiness, "get", return_value=json.dumps(body).encode()),
+            ):
+                self.assertTrue(readiness.probe("https://api.example", None, None)["ok"])
+                result = readiness.probe(
+                    "https://api.example", None, None, expected_source_tree=SOURCE_TREE
+                )
+                self.assertFalse(result["ok"])
+                self.assertEqual(
+                    result["checks"]["api"]["problems"], ["source tree is missing or invalid"]
+                )
+                self.assertNotIn(SENTINEL, json.dumps(result))
+
+    def test_cli_checks_expected_source_tree(self):
+        argv = [
+            "readiness.py", "--api-base", "https://api.example",
+            "--expected-source-tree", SOURCE_TREE, "--attempts", "1",
+        ]
+        with (
+            patch("sys.argv", argv),
+            patch.object(readiness, "get", return_value=json.dumps(healthy()).encode()),
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(readiness.main(), 1)
+        self.assertIn("source tree is missing or invalid", output.getvalue())
+
+    def test_cli_source_tree_gate_requires_an_api_and_strict_dependencies(self):
+        for options in (
+            ["--frontend-url", "https://demo.streamlit.app", "--expected-source-tree", SOURCE_TREE],
+            ["--api-base", "https://api.example", "--expected-source-tree", "short"],
+            [
+                "--api-base", "https://api.example", "--expected-source-tree", SOURCE_TREE,
+                "--allow-missing-semantic",
+            ],
+        ):
+            with (
+                self.subTest(options=options),
+                patch("sys.argv", ["readiness.py", *options]),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as caught,
+            ):
+                readiness.main()
+            self.assertEqual(caught.exception.code, 2)
 
     def test_html_error_page_is_not_a_healthy_local_streamlit(self):
         with patch.object(readiness, "get", return_value=b"<html>asleep</html>"):

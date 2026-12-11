@@ -4,9 +4,9 @@
 
 The public demo runs on **Streamlit Community Cloud + Hugging Face Spaces**, with
 Neon PostgreSQL, Upstash Redis and Qdrant Cloud. AWS is a standby reference.
-This guide describes the current checkout. The December 4 backend deployment from
-`e4364e7` passed; it still reports v4.4.3 because the merge did not bump the version.
-Source revisions and remaining checks are recorded in [project status](docs/PROJECT_STATUS.md).
+This guide describes the current checkout. The December 4 deployment from
+`e4364e7` passed and retained v4.4.3. The December 5 mirror completed before the
+combined readiness check failed. [Deployment evidence](docs/PROJECT_STATUS.md)
 
 ## Active topology
 
@@ -53,7 +53,9 @@ pass. [Current feature matrix](web/README.md#why-vercel-is-being-considered)
    infrastructure banner. The script does not write product outcomes for you.
 3. Merge the reviewed release from `develop` into `main`. This is the deployment
    trigger; production migrations run during backend startup.
-4. Verify the expected version, dependency readiness and the user journey.
+4. Verify the serving backend tree, release version, dependency readiness and
+   the user journey. The Release workflow publishes the corresponding GitHub tag
+   and notes. The Pipeline run records the deployment outcome.
 
 The pipeline runs on PRs to `main`/`develop`, pushes to `main`, and manual dispatch.
 Pushing a feature or housekeeping branch publishes its commits; an open PR runs
@@ -66,18 +68,24 @@ Its explicit deploy jobs depend on backend and frontend CI:
 | Hugging Face backend | `free-prod` | `FREE_DEPLOY_ENABLED=true` |
 | AWS API/frontend images | `production` | `AWS_DEPLOY_ENABLED=true` |
 
-Streamlit independently redeploys from `main`; it does not wait for an Actions job.
-Require passing PR checks before merging. A green backend upload alone cannot
-establish that either frontend or API actually serves the new release.
+Streamlit independently redeploys from `main`. After the Hugging Face deployment
+attempt, **Check public Streamlit runtime** reports frontend availability in its
+own job, even if the API deployment failed. A sleeping Streamlit app fails that
+check. Use **Deploy (free-tier)** to see whether the API passed its release and
+dependency checks. Require passing PR checks before merging.
 
 ## Hosted configuration
 
 Create a Docker Space using [backend/README.md](backend/README.md)'s front matter:
-`app_port: 8000` matches uvicorn. CI mirrors `backend/` and the Space builds
+`app_port: 8000` matches uvicorn. CI mirrors the tracked `backend/` tree with a
+`SOURCE_TREE` stamp and the Space builds
 [backend/Dockerfile](backend/Dockerfile)'s `hosted` target, which excludes ChromaDB
 and sets `VECTOR_BACKEND=qdrant`. The hosted target is the Dockerfile's final stage, so a default Space build selects it.
-Use `HF_TOKEN` in `free-prod` and optional
-repository variables `HF_SPACE` and `FREE_API_BASE` to select the target.
+Use `HF_TOKEN` in `free-prod`. Optional repository variables `HF_SPACE` and
+`FREE_API_BASE` select the API target. `FREE_FRONTEND_URL` selects the public
+Streamlit URL. Pipeline and Keep Warm use the same URL variables and default to
+the addresses in [Active topology](#active-topology). Keep Warm also uses
+`FREE_API_BASE` for scheduled document cleanup.
 
 Configure database, signing, LLM and vector credentials in **Space secrets**. Use
 `DB_SSLMODE=require`, `REDIS_SSL=true`, and both Redis logical database indexes `0`
@@ -108,10 +116,12 @@ python3 .github/scripts/readiness.py \
 ```
 
 This read-only command requires Redis and semantic inference, and checks Streamlit's
-runtime state **and** runtime health. For a release, also pass
-`--expected-version X.Y.Z` and retain the deployment's source revision. The December 4
-deployment still uses the August version number, so version equality alone cannot
-distinguish those builds.
+runtime state **and** runtime health. For a Hugging Face release, also pass
+`--expected-version X.Y.Z` and `--expected-source-tree "$(git rev-parse HEAD:backend)"`
+from the release checkout. The API verifies dependencies and reports the serving
+tree in the same `/health/warm` response. A release that leaves `backend/` unchanged
+can reuse the existing mirror and still passes the source identity check. Keep the
+GitHub commit and backend tree ID with the deployment record.
 
 | Symptom | Check and recovery |
 |---|---|
@@ -119,6 +129,8 @@ distinguish those builds.
 | Outer page returns 200 but app fails | Inspect Streamlit runtime status/logs; the hosting wrapper is not the application |
 | API edge fails | Inspect the Space build/runtime/logs; distinguish provider error pages from API errors |
 | API dependency is down | Inspect the named provider and configured connection; a suspended service may require console recovery |
+| API reports `SchemaRevisionMismatch` | Check the startup migration logs and compare `alembic current` with `alembic heads` from the running build before promoting the release |
+| API source tree is missing or mismatched | Check whether the Space is serving the expected build, and compare the returned `source_tree` with the tree ID in the Pipeline run |
 | Model unavailable | Inspect server logs and the saved model bundle; a healthy vector database does not prove inference |
 | Sign-in temporarily fails | Check API/Redis readiness; avoid clearing valid sessions during service errors |
 
@@ -130,7 +142,7 @@ Scheduled warming still uses `--allow-missing-semantic` for legacy compatibility
 only an absent semantic field after independently confirming API version **4.4.3**,
 and reports it as unverified. A present failing semantic signal, missing datastore,
 or newer release without semantic health still fails. Release validation remains
-strict and cannot combine this option with `--expected-version`.
+strict and requires semantic health when checking the expected version or source tree.
 
 ## Monitoring and document cleanup
 
