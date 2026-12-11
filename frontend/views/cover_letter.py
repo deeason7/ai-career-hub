@@ -1,6 +1,8 @@
 """Cover letter generation, refinement, and history page."""
 
 import time
+import uuid
+from datetime import UTC, datetime
 
 import requests
 import streamlit as st
@@ -79,7 +81,8 @@ def _generation_status() -> None:
     # Terminal state: stop polling and hand control back to a full-page run.
     st.session_state.pop("cl_generate", None)
     if outcome == "done":
-        st.session_state["active_cl_id"] = task["cl_id"]
+        if st.session_state.get("active_cl_id") == task.get("previous_cl_id"):
+            st.session_state["active_cl_id"] = task["cl_id"]
         toast_success("Cover letter ready!")
     else:
         st.session_state["cl_generate_error"] = _OUTCOME_ERRORS[outcome]
@@ -124,11 +127,11 @@ def _saved_letter_downloads(cl_id: str, text: str, *, key: str) -> None:
     )
 
 
-def _render_active_letter() -> None:
+def _render_active_letter() -> bool:
     """The letter being worked on, rendered from state so it survives reruns."""
     cl_id = st.session_state.get("active_cl_id")
-    if not cl_id or st.session_state.get("cl_generate"):
-        return
+    if not cl_id:
+        return False
     try:
         response = api("get", f"/cover-letters/{cl_id}")
     except requests.RequestException:
@@ -137,15 +140,18 @@ def _render_active_letter() -> None:
     if not isinstance(cl, dict):
         show_error("Could not load the active cover letter.")
         st.button("Retry active letter")
-        return
+        return False
     text = cl.get("generated_text")
     if not text:
-        return
+        st.info("This letter has no completed draft yet.")
+        return False
 
     st.divider()
     st.subheader("📝 Your Cover Letter")
     if cl.get("qa_score_honesty") is not None:
         render_qa_scores(cl.get("qa_score_honesty"), cl.get("qa_score_tone"), cl.get("qa_flags"))
+    else:
+        st.caption("QA review unavailable for this version. Check the claims against your resume.")
     _saved_text("Active cover letter (read-only)", text, key=f"cl_generated_{cl_id}", height=450)
     _saved_letter_downloads(cl_id, text, key=f"active_{cl_id}")
     _show_rag_context()
@@ -153,7 +159,7 @@ def _render_active_letter() -> None:
     st.divider()
     if st.button("📊 Track this application", use_container_width=True):
         nav_to("tracker")
-    st.caption("Generating a letter adds the job to your tracker automatically.")
+    return True
 
 
 _REFINE_PRESETS = {
@@ -164,24 +170,33 @@ _REFINE_PRESETS = {
     "🙂 Warmer": "Make the tone warmer and more personable.",
 }
 
-# Stop showing a revision as "processing" if its QA score never lands (e.g. the QA
-# review step errored) — otherwise the old placeholder text would linger forever.
 _REFINE_TIMEOUT_S = 150
 
 
 def _submit_refine(cl_id: str, command: str, base_version: int | None = None) -> None:
     """Queue a refinement, switch on history auto-refresh, and rerun."""
-    payload: dict = {"command": command}
+    intent = (cl_id, command, base_version)
+    previous = st.session_state.get("refine_request")
+    request_id = previous[1] if previous and previous[0] == intent else str(uuid.uuid4())
+    st.session_state["refine_request"] = (intent, request_id)
+    payload: dict = {"command": command, "request_id": request_id}
     if base_version is not None:
         payload["base_version"] = base_version
-    with loading_spinner("Queuing refinement…"):
-        resp = api("post", f"/cover-letters/{cl_id}/refine", json=payload)
+    try:
+        with loading_spinner("Queuing refinement…"):
+            resp = api("post", f"/cover-letters/{cl_id}/refine", json=payload)
+    except requests.RequestException:
+        show_error("Could not confirm the refinement request. Retry the same instruction.")
+        return
     if resp.status_code == 202:
-        st.session_state["refine_polling"] = True
+        st.session_state.pop("refine_request", None)
+        st.session_state["refine_polling"] = cl_id
         toast_success("Refinement queued — the version history updates automatically.")
         st.rerun()
-    else:
-        show_error(detail(resp, "Refinement failed."))
+        return
+    if resp.status_code < 500 and resp.status_code not in (408, 429):
+        st.session_state.pop("refine_request", None)
+    show_error(detail(resp, "Refinement failed."))
 
 
 def _lineage_tag(rev: dict, id_to_version: dict) -> str:
@@ -194,28 +209,43 @@ def _lineage_tag(rev: dict, id_to_version: dict) -> str:
 
 
 def _is_processing(rev: dict) -> bool:
-    """True while a revision is still being refined.
-
-    A fresh revision carries the *old* text and no QA score until a background task
-    overwrites both, so "no honesty score yet" means in-flight. If QA review itself
-    errors the score stays None, so cap the wait with _REFINE_TIMEOUT_S.
-    """
-    if rev.get("qa_score_honesty") is not None:
+    """Poll a new revision for a bounded time measured from its creation."""
+    if (rev.get("generated_text") or "").strip():
         return False
-    first_seen = st.session_state.setdefault(f"_rev_seen_{rev['id']}", time.time())
-    return (time.time() - first_seen) < _REFINE_TIMEOUT_S
+    try:
+        created = datetime.fromisoformat(rev.get("created_at", ""))
+    except (ValueError, TypeError):
+        return False
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    return time.time() - created.timestamp() < _REFINE_TIMEOUT_S
 
 
 def _render_revision_history(cl_id: str) -> None:
     """QA-aware version history; auto-refreshes while a refinement is pending."""
-    revisions = safe_json(api("get", f"/cover-letters/{cl_id}/revisions"), [])
-    if not isinstance(revisions, list) or not revisions:
+    try:
+        response = api("get", f"/cover-letters/{cl_id}/revisions")
+    except requests.RequestException:
+        response = None
+    revisions = (
+        safe_json(response) if response is not None and response.status_code == 200 else None
+    )
+    polling = st.session_state.get("refine_polling") == cl_id
+    should_poll = isinstance(revisions, list) and any(_is_processing(r) for r in revisions)
+    if should_poll != polling:
+        if should_poll:
+            st.session_state["refine_polling"] = cl_id
+        else:
+            st.session_state.pop("refine_polling", None)
+        st.rerun(scope="app")
         return
 
-    # Once nothing is in flight, drop the auto-refresh on the next full rerun.
-    if not any(_is_processing(r) for r in revisions) and st.session_state.get("refine_polling"):
-        st.session_state["refine_polling"] = False
-        st.rerun(scope="app")
+    if not isinstance(revisions, list):
+        show_error("Could not load revision history.")
+        st.button("Retry revision history", key=f"retry_revisions_{cl_id}")
+        return
+    if not revisions:
+        return
 
     count = len(revisions)
     id_to_version = {rev["id"]: rev["version_number"] for rev in revisions}
@@ -236,6 +266,9 @@ def _render_revision_history(cl_id: str) -> None:
             continue
 
         with st.expander(f'v{v}{lineage} — "{cmd_label}"  |  {rev["created_at"][:10]}'):
+            if not (rev.get("generated_text") or "").strip():
+                st.warning("No completed draft yet. Try another refinement or check again later.")
+                continue
             if rev.get("qa_score_honesty") is None:
                 st.caption("⚠️ QA score unavailable for this revision.")
             else:
@@ -340,6 +373,7 @@ def _render_generation_form() -> None:
                 st.session_state["cl_generate"] = {
                     "task_id": cl.get("task_id"),
                     "cl_id": cl.get("id"),
+                    "previous_cl_id": st.session_state.get("active_cl_id"),
                     "started": time.time(),
                 }
                 st.rerun()
@@ -362,10 +396,8 @@ def page_cover_letter() -> None:
     if gen_error:
         show_error(gen_error)
 
-    _render_active_letter()
-
-    active_cl_id = st.session_state.get("active_cl_id")
-    if active_cl_id:
+    if _render_active_letter():
+        active_cl_id = st.session_state["active_cl_id"]
         st.divider()
         st.subheader("✏️ Refine This Cover Letter")
         st.caption(
@@ -403,7 +435,7 @@ def page_cover_letter() -> None:
                 _submit_refine(active_cl_id, command.strip(), base_version)
 
         # Auto-refresh only the version history while a refinement is in flight.
-        run_every = "3s" if st.session_state.get("refine_polling") else None
+        run_every = "3s" if st.session_state.get("refine_polling") == active_cl_id else None
         st.fragment(_render_revision_history, run_every=run_every)(active_cl_id)
 
     _render_saved_letter_history()

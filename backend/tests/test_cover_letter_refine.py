@@ -83,6 +83,25 @@ async def test_refine_returns_202(client: AsyncClient, auth_headers: dict, cover
     assert data["cover_letter_id"] == cover_letter_id
     assert data["version_number"] == 1
     assert data["user_command"] == "Make it more formal"
+    assert data["generated_text"] == ""
+
+
+@pytest.mark.asyncio
+async def test_refinement_retry_reuses_the_same_revision(
+    client: AsyncClient, auth_headers: dict, cover_letter_id: str
+):
+    url = f"/api/v1/cover-letters/{cover_letter_id}/refine"
+    body = {"command": "Make it more formal", "request_id": str(uuid.uuid4())}
+    with patch("app.api.v1.endpoints.cover_letters._run_refine_bg") as run:
+        first = await client.post(url, json=body, headers=auth_headers)
+        retry = await client.post(url, json=body, headers=auth_headers)
+        conflict = await client.post(
+            url, json={**body, "command": "Make it more concise"}, headers=auth_headers
+        )
+    assert first.status_code == retry.status_code == 202
+    assert first.json()["id"] == retry.json()["id"]
+    assert conflict.status_code == 409
+    run.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -210,6 +229,7 @@ async def test_activate_revision(client: AsyncClient, auth_headers: dict, cover_
         )
     assert refine.status_code == 202
     version = refine.json()["version_number"]
+    _set_revision_text(refine.json()["id"], "Ready to activate.")
 
     activate = await client.post(
         f"/api/v1/cover-letters/{cover_letter_id}/revisions/{version}/activate",
@@ -217,6 +237,27 @@ async def test_activate_revision(client: AsyncClient, auth_headers: dict, cover_
     )
     assert activate.status_code == 200
     assert activate.json()["id"] == cover_letter_id
+
+
+@pytest.mark.asyncio
+async def test_unfinished_revision_cannot_be_activated_or_branched(
+    client: AsyncClient, auth_headers: dict, cover_letter_id: str
+):
+    url = f"/api/v1/cover-letters/{cover_letter_id}"
+    with patch("app.api.v1.endpoints.cover_letters._run_refine_bg") as run:
+        queued = await client.post(
+            f"{url}/refine", json={"command": "Make it shorter"}, headers=auth_headers
+        )
+        assert queued.status_code == 202
+        version = queued.json()["version_number"]
+        activate = await client.post(f"{url}/revisions/{version}/activate", headers=auth_headers)
+        branch = await client.post(
+            f"{url}/refine",
+            json={"command": "Make it warmer", "base_version": version},
+            headers=auth_headers,
+        )
+    assert activate.status_code == branch.status_code == 409
+    run.assert_called_once()
 
 
 @pytest.mark.asyncio
@@ -286,9 +327,7 @@ async def test_refine_from_version_creates_child(
     v2 = r2.json()
     assert v2["parent_revision_id"] == v1["id"]
     assert v2["version_number"] == 2
-    # Placeholder and the text handed to the LLM are both the base revision's text,
-    # not the active letter's.
-    assert v2["generated_text"] == "VERSION ONE TEXT, fully refined."
+    assert v2["generated_text"] == ""
     assert mock_bg.call_args.args[2] == "VERSION ONE TEXT, fully refined."
 
 
@@ -314,11 +353,14 @@ async def test_list_revisions_includes_parent(
             json={"command": "Tighten the opening"},
             headers=auth_headers,
         )
-        await client.post(
+        assert r1.status_code == 202
+        _set_revision_text(r1.json()["id"], "Ready to branch.")
+        second = await client.post(
             f"/api/v1/cover-letters/{cover_letter_id}/refine",
             json={"command": "Close with a call to action", "base_version": 1},
             headers=auth_headers,
         )
+        assert second.status_code == 202
     listing = await client.get(
         f"/api/v1/cover-letters/{cover_letter_id}/revisions",
         headers=auth_headers,

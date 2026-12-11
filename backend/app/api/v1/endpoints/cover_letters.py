@@ -30,6 +30,7 @@ from app.services.cover_letter import generate_cover_letter, refine_cover_letter
 from app.services.lifecycle import set_cover_letter_expiry
 from app.services.pdf_generator import generate_cover_letter_pdf
 from app.services.qa_service import HALLUCINATION_THRESHOLD
+from app.services.saved_application import index_cover_letter
 
 logger = logging.getLogger(__name__)
 
@@ -169,7 +170,7 @@ def _run_cover_letter_bg(
                     cover_letter_id=uuid.UUID(cover_letter_id),
                     job_description=job_description,
                 )
-                _embed_cover_letter_bg(
+                index_cover_letter(
                     user_id=uuid.UUID(user_id),
                     cover_letter_id=uuid.UUID(cover_letter_id),
                     generated_text=cover_letter_text,
@@ -250,22 +251,6 @@ def _create_tracker_entry_bg(
             )
     except Exception as exc:
         logger.warning("_create_tracker_entry_bg failed (non-fatal): %s", exc)
-
-
-def _embed_cover_letter_bg(
-    user_id: uuid.UUID,
-    cover_letter_id: uuid.UUID,
-    generated_text: str,
-    job_description: str,
-) -> None:
-    """Index the generated cover letter and its JD into ChromaDB."""
-    from app.services.embedding_service import embed_document  # noqa: PLC0415
-
-    try:
-        embed_document(user_id, "cover_letter", cover_letter_id, generated_text)
-        embed_document(user_id, "job_description", cover_letter_id, job_description)
-    except Exception as exc:
-        logger.warning("Cover letter embedding failed (non-fatal): %s", exc)
 
 
 @router.post("/generate", response_model=CoverLetterRead, status_code=status.HTTP_202_ACCEPTED)
@@ -449,7 +434,9 @@ def _run_refine_bg(
     logger.info("Background: refining cover letter %s (revision %s)", cover_letter_id, revision_id)
     try:
         result = refine_cover_letter(original_text, resume_text, job_description, user_command)
-        refined_text = result["cover_letter"]
+        refined_text = result["cover_letter"].strip()
+        if not refined_text:
+            raise ValueError("Refinement produced no text")
 
         try:
             verdict = review_cover_letter(
@@ -520,6 +507,8 @@ async def refine_cover_letter_endpoint(
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="Base revision not found."
             )
+        if not base_rev.generated_text.strip():
+            raise HTTPException(status_code=409, detail="Base revision has no completed draft.")
         base_text = base_rev.generated_text
         parent_id = base_rev.id
 
@@ -528,9 +517,23 @@ async def refine_cover_letter_endpoint(
     from sqlalchemy import func  # noqa: PLC0415
 
     conn = await session.connection()
-    await conn.execute(
+    locked = await conn.execute(
         select(CoverLetter.id).where(CoverLetter.id == cover_letter_id).with_for_update()
     )
+    if locked.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Cover letter not found.")
+    command = sanitize_text(payload.command)
+    revision_id = (
+        uuid.uuid5(cover_letter_id, f"refinement:{payload.request_id}")
+        if payload.request_id is not None
+        else uuid.uuid4()
+    )
+    if payload.request_id is not None:
+        existing = await session.get(CoverLetterRevision, revision_id)
+        if existing:
+            if existing.user_command != command or existing.parent_revision_id != parent_id:
+                raise HTTPException(status_code=409, detail="Request ID already used.")
+            return existing
     max_result = await conn.execute(
         select(func.max(CoverLetterRevision.version_number)).where(
             CoverLetterRevision.cover_letter_id == cover_letter_id
@@ -539,11 +542,12 @@ async def refine_cover_letter_endpoint(
     next_version = (max_result.scalar_one() or 0) + 1
 
     revision = CoverLetterRevision(
+        id=revision_id,
         cover_letter_id=cover_letter_id,
         version_number=next_version,
         parent_revision_id=parent_id,
-        generated_text=base_text,
-        user_command=sanitize_text(payload.command),
+        generated_text="",
+        user_command=command,
     )
     session.add(revision)
     await session.commit()
@@ -556,7 +560,7 @@ async def refine_cover_letter_endpoint(
         base_text,
         resume.raw_text,
         cl.job_description,
-        sanitize_text(payload.command),
+        command,
     )
     return revision
 
@@ -604,6 +608,8 @@ async def activate_revision(
     revision = result.first()
     if not revision:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found.")
+    if not revision.generated_text.strip():
+        raise HTTPException(status_code=409, detail="Revision has no completed draft.")
 
     cl.generated_text = revision.generated_text
     cl.qa_score_honesty = revision.qa_score_honesty

@@ -3,12 +3,12 @@
 import asyncio
 import logging
 import uuid
-from typing import Annotated
+from typing import Annotated, Self
 
 import redis
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import AnyHttpUrl, BaseModel, Field, TypeAdapter, model_validator
 from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
@@ -18,6 +18,13 @@ from app.core.limiter import rate_limit
 from app.models.resume import Resume
 from app.models.user import User
 from app.services import task_state
+from app.services.saved_application import (
+    ApplicationRequest,
+    SavedApplicationConflict,
+    complete_application,
+    saved_application_query,
+    saved_application_result,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -34,10 +41,32 @@ _AGENT_STEPS = (
     "generate_questions",
 )
 
+_JOB_URL = TypeAdapter(AnyHttpUrl)
+
 
 class AgentRequest(BaseModel):
     job_url: str = Field(..., min_length=10)
     resume_id: uuid.UUID
+    save_application: bool = False
+    request_id: uuid.UUID | None = None
+
+    @model_validator(mode="after")
+    def validate_saved_request(self) -> Self:
+        if self.save_application:
+            if self.request_id is None:
+                raise ValueError("request_id is required when saving a Quick Apply run.")
+            url = _JOB_URL.validate_python(self.job_url)
+            if url.username is not None or url.password is not None:
+                raise ValueError("Use a job URL without credentials.")
+            self.job_url = str(url)
+            if len(self.job_url) > 500:
+                raise ValueError("Saved job URLs must be at most 500 characters.")
+        return self
+
+
+class SavedApplication(BaseModel):
+    cover_letter_id: uuid.UUID
+    application_id: uuid.UUID
 
 
 class AgentResponse(BaseModel):
@@ -47,10 +76,18 @@ class AgentResponse(BaseModel):
     full_results: dict
     errors: list[str]
     total_duration_ms: int
+    application: SavedApplication | None = None
+    save_error: str | None = None
 
 
 def _run_agent_bg(
-    task_id: str, job_url: str, resume_text: str, user_id: str, *, resume_id: uuid.UUID
+    task_id: str,
+    job_url: str,
+    resume_text: str,
+    user_id: str,
+    *,
+    resume_id: uuid.UUID,
+    save: ApplicationRequest | None = None,
 ) -> None:
     """Run the pipeline in the threadpool, mirroring each step into the task store.
 
@@ -83,6 +120,8 @@ def _run_agent_bg(
             on_step=on_step,
             resume_id=resume_id,
         )
+        if save is not None:
+            result = complete_application(save, result, resume_text)
     except Exception as exc:
         logger.error("agent task %s failed: %s", task_id, exc, exc_info=True)
         task_state.set_status_sync(
@@ -93,7 +132,7 @@ def _run_agent_bg(
     task_state.set_result_sync(task_id, result)
 
 
-@router.post("/analyze")
+@router.post("/analyze", response_model=AgentResponse, response_model_exclude_unset=True)
 @rate_limit("5/minute")
 async def run_agent_analysis(
     request: Request,
@@ -114,15 +153,29 @@ async def run_agent_analysis(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Resume has no extracted text"
         )
 
-    task_id = await task_state.create("agent", current_user.id, steps=list(_AGENT_STEPS))
+    user_id, resume_id, resume_text = current_user.id, resume.id, resume.raw_text
+    save = None
+    if payload.save_application and payload.request_id is not None:
+        save = ApplicationRequest(user_id, resume_id, payload.job_url, payload.request_id)
+        saved = (await session.exec(saved_application_query(save))).first()
+        if saved is not None:
+            try:
+                return saved_application_result(save, *saved)
+            except SavedApplicationConflict as exc:
+                raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        # The graph and review can take seconds. Release the read transaction first.
+        await session.rollback()
+
+    task_id = await task_state.create("agent", user_id, steps=list(_AGENT_STEPS))
     if task_id:
         background_tasks.add_task(
             _run_agent_bg,
             task_id,
-            str(payload.job_url),
-            resume.raw_text,
-            str(current_user.id),
-            resume_id=resume.id,
+            payload.job_url,
+            resume_text,
+            str(user_id),
+            resume_id=resume_id,
+            save=save,
         )
         return JSONResponse(
             status_code=status.HTTP_202_ACCEPTED,
@@ -136,11 +189,15 @@ async def run_agent_analysis(
     # asyncio.run() in — calling run_agent directly here would do neither.
     agent_result = await asyncio.to_thread(
         run_agent,
-        job_url=str(payload.job_url),
-        resume_text=resume.raw_text,
-        user_id=str(current_user.id),
-        resume_id=resume.id,
+        job_url=payload.job_url,
+        resume_text=resume_text,
+        user_id=str(user_id),
+        resume_id=resume_id,
     )
+    if save is not None:
+        agent_result = await asyncio.to_thread(
+            complete_application, save, agent_result, resume_text
+        )
     return AgentResponse(**agent_result)
 
 
@@ -160,7 +217,7 @@ async def poll_agent_task(
         ) from exc
 
     # A foreign task reads as missing — don't reveal that the id exists.
-    if not task or task.get("user_id") != str(current_user.id):
+    if not task or task.get("kind") != "agent" or task.get("user_id") != str(current_user.id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Unknown or expired task.",

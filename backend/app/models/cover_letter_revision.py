@@ -60,6 +60,7 @@ class CoverLetterRevisionCreate(SQLModel):
     command: str = Field(..., min_length=3, max_length=1000)
     # Refine from this revision's text instead of the active letter.
     base_version: int | None = Field(default=None, ge=1)
+    request_id: uuid.UUID | None = None
 
 
 class CoverLetterRevisionRead(SQLModel):

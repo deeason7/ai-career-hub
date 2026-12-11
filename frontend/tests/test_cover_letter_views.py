@@ -1,6 +1,8 @@
 """Saved-letter previews, downloads, and history in a Streamlit runner."""
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
+from uuid import UUID
 
 import requests
 from streamlit.delta_generator import DeltaGenerator
@@ -131,3 +133,55 @@ def test_saved_letter_history_distinguishes_errors_from_an_empty_list(monkeypatc
     assert not app.exception
     assert not app.error
     assert any("No cover letters generated" in info.value for info in app.info)
+
+
+def test_unfinished_revision_is_safe_after_reload_and_timeout(monkeypatch):
+    revision = {
+        "id": "revision",
+        "version_number": 1,
+        "generated_text": "",
+        "created_at": datetime.now(UTC).isoformat(),
+        "user_command": "Make it shorter",
+    }
+    monkeypatch.setattr(cover_letter, "api", Mock(return_value=_response(200, [revision])))
+    page = """from views.cover_letter import _render_revision_history
+_render_revision_history("letter")"""
+    pending = AppTest.from_string(page).run()
+
+    assert not pending.exception
+    assert pending.session_state["refine_polling"] == "letter"
+    assert not pending.text_area
+    assert not pending.button
+
+    revision["created_at"] = (datetime.now(UTC) - timedelta(minutes=3)).isoformat()
+    reloaded = AppTest.from_string(page).run()
+    assert not reloaded.exception
+    assert any("No completed draft yet" in warning.value for warning in reloaded.warning)
+    assert not reloaded.text_area
+    assert not reloaded.button
+
+    revision["generated_text"] = "A finished draft with no QA score"
+    reloaded.run()
+    assert not reloaded.exception
+    assert reloaded.text_area(key="rev_text_revision").value == revision["generated_text"]
+    assert reloaded.button(key="activate_rev_revision")
+
+
+def test_uncertain_refinement_retries_with_the_same_request_id(monkeypatch):
+    api = Mock(side_effect=[requests.Timeout, _response(202)])
+    monkeypatch.setattr(cover_letter, "api", api)
+    app = AppTest.from_string(
+        """import streamlit as st
+from views.cover_letter import _submit_refine
+if st.button("Refine"):
+    _submit_refine("letter", "Make it shorter", 1)
+"""
+    ).run()
+
+    app.button[0].click().run()
+    assert any("Could not confirm" in error.value for error in app.error)
+    app.button[0].click().run()
+    assert not app.exception
+    first, retry = [call.kwargs["json"] for call in api.call_args_list]
+    assert first == retry
+    assert UUID(first["request_id"])

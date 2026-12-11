@@ -1,6 +1,7 @@
 """AI Agent page — autonomous multi-step job analysis workflow."""
 
 import time
+from uuid import uuid4
 
 import requests
 import streamlit as st
@@ -122,6 +123,18 @@ def _pipeline_nodes(states: dict) -> list[dict]:
     ]
 
 
+def _remember_result(result: object) -> bool:
+    if not isinstance(result, dict) or result.get("status") not in (
+        "completed",
+        "partial",
+        "failed",
+        "saved",
+    ):
+        return False
+    st.session_state["agent_result"] = result
+    return True
+
+
 def _agent_status() -> None:
     """One poll tick — runs inside a fragment so only this block re-renders."""
     task = st.session_state.get("agent_task")
@@ -129,6 +142,8 @@ def _agent_status() -> None:
         return
     elapsed = time.time() - task["started"]
     http_status, payload = poll_task(f"/agent/task/{task['task_id']}")
+    if not isinstance(payload, dict):
+        payload = {}
     outcome = poll_outcome(http_status, payload.get("status"), elapsed, _RUN_TIMEOUT_S)
 
     if outcome == "running":
@@ -147,7 +162,8 @@ def _agent_status() -> None:
     # Terminal state: stop polling and hand control back to a full-page run.
     st.session_state.pop("agent_task", None)
     if outcome == "done":
-        st.session_state["agent_result"] = payload.get("result") or {}
+        if not _remember_result(payload.get("result")):
+            st.session_state["agent_error"] = "The agent returned an unreadable result. Try again."
     elif outcome == "failed":
         st.session_state["agent_error"] = payload.get("error") or _OUTCOME_ERRORS["failed"]
     else:
@@ -158,8 +174,8 @@ def _agent_status() -> None:
 def page_agent() -> None:
     page_header("✨", "Quick Apply")
     st.caption(
-        "Paste a job URL and select your resume. The agent autonomously scrapes, "
-        "analyzes, scores, and generates everything you need to apply."
+        "Paste a job URL and select your resume. Quick Apply analyzes the match and saves "
+        "any draft it generates to your cover letters and tracker."
     )
 
     if not st.session_state.get("token"):
@@ -183,7 +199,7 @@ def page_agent() -> None:
             "Job Posting URL",
             placeholder="https://linkedin.com/jobs/view/...",
             help="Paste any job listing URL — the agent will scrape it automatically.",
-        )
+        ).strip()
     with col2:
         resume_id = resume_selectbox(resumes, key="agent_resume_id")
 
@@ -194,43 +210,54 @@ def page_agent() -> None:
 
     in_flight = bool(st.session_state.get("agent_task"))
     if st.button(
-        "🚀 Run Agent",
+        "Analyze and save draft",
         type="primary",
         use_container_width=True,
         disabled=not job_url or not resume_id or in_flight,
     ):
+        request_ids = st.session_state.setdefault("agent_request_ids", {})
+        inputs = (job_url, resume_id)
+        if inputs not in request_ids:
+            request_ids[inputs] = str(uuid4())
+        st.session_state.pop("agent_result", None)
+        st.session_state.pop("agent_error", None)
         with loading("Starting the agent…"):
             try:
                 resp = api(
                     "post",
                     "/agent/analyze",
-                    json={"job_url": job_url, "resume_id": resume_id},
+                    json={
+                        "job_url": job_url,
+                        "resume_id": resume_id,
+                        "save_application": True,
+                        "request_id": request_ids[inputs],
+                    },
                     timeout=_SUBMIT_TIMEOUT_S,
                 )
             except requests.exceptions.Timeout:
-                st.error(
-                    "The agent didn't start in time — the server may be cold. "
-                    "Try again in a minute."
-                )
+                st.error("The request timed out. Retry with the same URL and resume.")
                 return
             except requests.RequestException:
                 error_state("network")
                 return
 
         if resp.status_code == 202:
-            task_id = safe_json(resp, {}).get("task_id")
+            accepted = safe_json(resp, {})
+            task_id = accepted.get("task_id") if isinstance(accepted, dict) else None
+            if not isinstance(task_id, str) or not task_id:
+                st.error("Could not read the task ID. Try again.")
+                return
             st.session_state["agent_task"] = {"task_id": task_id, "started": time.time()}
-            st.session_state.pop("agent_result", None)
             st.rerun()
         elif resp.status_code == 200:
-            # Degraded inline mode — the whole pipeline ran in this request.
-            result = safe_json(resp, {})
-            if result.get("status"):
-                st.session_state["agent_result"] = result
-            else:
+            # Inline execution and saved retries return the result directly.
+            if not _remember_result(safe_json(resp)):
                 st.error("The agent returned an unreadable result. Try again.")
                 return
         else:
+            if resp.status_code == 409:
+                # An explicit conflict rejects this retry ID. Other submissions retain theirs.
+                request_ids.pop(inputs, None)
             error_state(resp)
             return
 
@@ -257,16 +284,31 @@ def _render_results(result: dict) -> None:
     duration = result.get("total_duration_ms", 0)
     errors = result.get("errors", [])
     if status == "completed":
-        st.success(f"✅ Agent completed successfully — {len(steps)} steps in {duration}ms")
+        st.success(f"✅ Analysis completed — {len(steps)} steps in {duration}ms")
     elif status == "partial":
-        st.warning(f"⚠️ Agent completed with {len(errors)} error(s) — {duration}ms")
-    else:
-        st.error(f"❌ Agent failed — {duration}ms")
+        st.warning(f"⚠️ Analysis completed with {len(errors)} error(s) — {duration}ms")
+    elif status == "failed":
+        st.error(f"❌ Analysis failed — {duration}ms")
+
+    application = result.get("application") or {}
+    saved = isinstance(application, dict) and all(
+        isinstance(application.get(key), str) and application[key]
+        for key in ("cover_letter_id", "application_id")
+    )
+    save_error = result.get("save_error")
+    if saved:
+        st.success("Draft saved and job added to your tracker.")
+        if st.button("Open saved cover letter", type="primary", key="open_quick_apply_letter"):
+            st.session_state["active_cl_id"] = application["cover_letter_id"]
+            nav_to("cover_letter")
+    elif isinstance(save_error, str) and save_error:
+        st.warning(save_error)
 
     # The strip shows the whole run at a glance; steps the graph never reached
     # (an early exit) stay pending-gray rather than posing as skipped.
-    ran = {s.get("name"): s.get("status", "pending") for s in steps}
-    pipeline_progress(_pipeline_nodes({n: ran.get(n, "pending") for n in _STEP_LABELS}))
+    if steps:
+        ran = {s.get("name"): s.get("status", "pending") for s in steps}
+        pipeline_progress(_pipeline_nodes({n: ran.get(n, "pending") for n in _STEP_LABELS}))
 
     # Show exactly what the scraper read before any conclusions — a login-walled
     # page yields a stub, and every score below is only as good as this text.
@@ -292,10 +334,13 @@ def _render_results(result: dict) -> None:
             )
 
     # Step execution trace
-    with st.expander("📊 Execution Trace", expanded=False):
-        for step in steps:
-            icon = {"success": "✅", "failed": "❌", "skipped": "⏭️"}.get(step["status"], "❓")
-            st.markdown(f"{icon} **{step['name']}** — {step['detail']} ({step['duration_ms']}ms)")
+    if steps:
+        with st.expander("📊 Execution Trace", expanded=False):
+            for step in steps:
+                icon = {"success": "✅", "failed": "❌", "skipped": "⏭️"}.get(step["status"], "❓")
+                st.markdown(
+                    f"{icon} **{step['name']}** — {step['detail']} ({step['duration_ms']}ms)"
+                )
 
     summary = result.get("summary", {})
     full = result.get("full_results", {})
@@ -326,6 +371,8 @@ def _render_results(result: dict) -> None:
         if ats.get("recommendations"):
             for rec in ats["recommendations"]:
                 st.markdown(f"- {rec}")
+    elif isinstance(summary.get("ats_score"), (int, float)):
+        st.metric("ATS score at analysis", f"{summary['ats_score']:g}/100")
 
     # Skill Gaps
     gaps = full.get("skill_gap")
@@ -348,8 +395,16 @@ def _render_results(result: dict) -> None:
     # Cover Letter
     cl = full.get("cover_letter")
     if cl and cl.get("cover_letter"):
-        with st.expander("✉️ Generated Cover Letter", expanded=True):
-            st.text_area("Cover Letter", cl["cover_letter"], height=300, disabled=True)
+        with st.expander("✉️ Saved draft" if saved else "✉️ Unsaved draft", expanded=True):
+            text = cl["cover_letter"]
+            st.text_area("Cover Letter", text, height=300, disabled=True)
+            if not saved:
+                st.download_button(
+                    "Download draft TXT",
+                    text,
+                    file_name="cover_letter.txt",
+                    on_click="ignore",
+                )
 
     # Interview Questions
     questions = full.get("interview_questions")
