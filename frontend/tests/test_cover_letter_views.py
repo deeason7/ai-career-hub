@@ -1,0 +1,133 @@
+"""Saved-letter previews, downloads, and history in a Streamlit runner."""
+
+from unittest.mock import Mock
+
+import requests
+from streamlit.delta_generator import DeltaGenerator
+from streamlit.testing.v1 import AppTest
+
+from views import cover_letter
+
+_CREATED = "2026-12-10T12:00:00Z"
+
+
+def _response(status, body=None, content=b""):
+    return Mock(status_code=status, json=Mock(return_value=body), content=content)
+
+
+def _saved_letter(letter_id, text):
+    return {"id": letter_id, "generated_text": text, "created_at": _CREATED, "status": "success"}
+
+
+def test_activated_revision_updates_read_only_previews_and_exports(monkeypatch):
+    letter = _saved_letter("letter", "Original saved text")
+    revision = {
+        "id": "revision",
+        "version_number": 2,
+        "generated_text": "Revised saved text\n\nSecond paragraph",
+        "created_at": _CREATED,
+        "user_command": "Improve the opening",
+        "qa_score_honesty": 90,
+        "qa_score_tone": 80,
+    }
+    download = DeltaGenerator.download_button
+    downloads = {}
+
+    def track_download(self, label, data, **kwargs):
+        downloads[kwargs["key"]] = data
+        return download(self, label, data, **kwargs)
+
+    def api(method, path, **kwargs):
+        if path == "/resumes/":
+            return _response(503)
+        if path == "/cover-letters/":
+            return _response(200, [letter])
+        if path == "/cover-letters/letter":
+            return _response(200, letter)
+        if path == "/cover-letters/letter/revisions":
+            return _response(200, [revision])
+        if path == "/rag/stats":
+            return _response(200, {})
+        if path == "/cover-letters/letter/revisions/2/activate":
+            assert method == "post"
+            letter["generated_text"] = revision["generated_text"]
+            return _response(200, letter)
+        assert path == "/cover-letters/letter/pdf"
+        return _response(200, content=b"%PDF-1.4\n" + letter["generated_text"].encode())
+
+    monkeypatch.setattr(cover_letter, "api", api)
+    monkeypatch.setattr(DeltaGenerator, "download_button", track_download)
+    app = AppTest.from_string(
+        "from views.cover_letter import page_cover_letter\npage_cover_letter()"
+    )
+    app.session_state["active_cl_id"] = "letter"
+    app.run()
+
+    assert not app.exception
+    assert app.text_area(key="cl_generated_letter").value == "Original saved text"
+    revision_text = revision["generated_text"]
+    assert app.text_area(key="rev_text_revision").value == revision_text
+    assert downloads["rev_dl_revision"] == revision_text
+
+    app.button(key="activate_rev_revision").click().run()
+
+    assert not app.exception
+    for key in ("cl_generated_letter", "hist_letter", "rev_text_revision"):
+        preview = app.text_area(key=key)
+        assert preview.proto.disabled
+        assert preview.value == revision_text
+    assert downloads["active_letter_txt"] == downloads["history_letter_txt"] == revision_text
+
+    app.button(key="active_letter_pdf").click().run()
+    assert not app.exception
+    assert downloads["active_letter_pdf_save"] == b"%PDF-1.4\n" + revision_text.encode()
+
+
+def test_saved_letter_history_paginates_and_recovers_when_the_last_page_expires(monkeypatch):
+    rows = [_saved_letter(f"letter-{i}", "Saved text") for i in range(6)]
+    offsets = []
+
+    def api(method, path, *, params):
+        assert (method, path) == ("get", "/cover-letters/")
+        skip, limit = params["skip"], params["limit"]
+        assert limit == 6
+        offsets.append(skip)
+        return _response(200, rows[skip : skip + limit])
+
+    monkeypatch.setattr(cover_letter, "api", api)
+    app = AppTest.from_string(
+        "from views.cover_letter import _render_saved_letter_history\n_render_saved_letter_history()"
+    ).run()
+
+    assert not app.exception
+    assert len(app.text_area) == 5
+    next(button for button in app.button if button.label == "Next").click().run()
+    assert not app.exception
+    assert len(app.text_area) == 1
+    assert app.text_area(key="hist_letter-5").value == "Saved text"
+    assert offsets == [0, 5]
+
+    rows.pop()
+    app.run()
+    assert not app.exception
+    assert offsets[-2:] == [5, 0]
+    assert len(app.text_area) == 5
+    assert not any(button.label == "Next" for button in app.button)
+
+
+def test_saved_letter_history_distinguishes_errors_from_an_empty_list(monkeypatch):
+    api = Mock(side_effect=[_response(503), requests.ConnectionError, _response(200, [])])
+    monkeypatch.setattr(cover_letter, "api", api)
+    app = AppTest.from_string(
+        "from views.cover_letter import _render_saved_letter_history\n_render_saved_letter_history()"
+    ).run()
+
+    for _ in range(2):
+        assert not app.exception
+        assert any("Could not load saved cover letters" in error.value for error in app.error)
+        assert not any("No cover letters generated" in info.value for info in app.info)
+        next(button for button in app.button if button.label == "Retry saved letters").click().run()
+
+    assert not app.exception
+    assert not app.error
+    assert any("No cover letters generated" in info.value for info in app.info)

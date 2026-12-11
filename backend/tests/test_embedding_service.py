@@ -326,26 +326,24 @@ class TestHealthcheck:
         assert "Vector health check failed" in caplog.text
 
 
-# --- cover_letter _chroma_retrieve fallback ---
+# --- Selected résumé context for letter generation ---
 
 
-class TestChromaRetrieveFallback:
-    def test_returns_none_when_empty(self, user_id):
+class TestResumeContext:
+    def test_unindexed_resume_does_not_use_the_other_resume(self, inject_store, user_id):
         from app.services import embedding_service as es
-        from app.services.cover_letter import _chroma_retrieve
+        from app.services.cover_letter import _retrieve_resume_context
 
-        es._store = _chroma_store()
-        assert _chroma_retrieve(user_id, _SAMPLE_JD) is None
+        es.embed_document(user_id, "resume", uuid.uuid4(), _SAMPLE_RESUME)
+        assert _retrieve_resume_context(user_id, uuid.uuid4(), _SAMPLE_JD) is None
 
-    def test_returns_context_when_data_exists(self, user_id, source_id):
+    def test_context_uses_only_the_selected_users_resume(self, inject_store, user_id, source_id):
         from app.services import embedding_service as es
-        from app.services.cover_letter import _chroma_retrieve
+        from app.services.cover_letter import _retrieve_resume_context
 
-        es._store = _chroma_store()
-        es.embed_document(user_id, "resume", source_id, _SAMPLE_RESUME)
+        selected_text = "Built Python services for Acme."
+        es.embed_document(user_id, "resume", source_id, selected_text)
+        es.embed_document(user_id, "resume", uuid.uuid4(), "Managed a coffee shop.")
+        es.embed_document(uuid.uuid4(), "resume", source_id, "Designed book covers.")
 
-        result = _chroma_retrieve(user_id, _SAMPLE_JD)
-        assert result is not None
-        context, chunks_used = result
-        assert isinstance(context, str)
-        assert chunks_used > 0
+        assert _retrieve_resume_context(user_id, source_id, _SAMPLE_JD) == (selected_text, 1)

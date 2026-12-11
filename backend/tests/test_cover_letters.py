@@ -1,7 +1,7 @@
 """Tests for the cover letter generate and poll endpoints."""
 
 import uuid
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from httpx import AsyncClient
@@ -36,6 +36,27 @@ async def test_poll_unknown_task_returns_404(client: AsyncClient, auth_headers: 
         headers=auth_headers,
     )
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("explicit_selection", [True, False])
+async def test_generate_passes_resume_id_to_background_worker(
+    client: AsyncClient, auth_headers: dict, active_resume: str, monkeypatch, explicit_selection
+):
+    monkeypatch.setattr(settings, "N8N_WEBHOOK_URL", None)
+    run_generation = Mock()
+    monkeypatch.setattr(cover_letters, "_run_cover_letter_bg", run_generation)
+    payload = {"job_description": "A sufficiently long and perfectly valid job description here."}
+    if explicit_selection:
+        payload["resume_id"] = active_resume
+
+    response = await client.post(
+        "/api/v1/cover-letters/generate", json=payload, headers=auth_headers
+    )
+
+    assert response.status_code == 202
+    assert response.json()["resume_id"] == active_resume
+    assert run_generation.call_args.kwargs["resume_id"] == uuid.UUID(active_resume)
 
 
 @pytest.mark.asyncio

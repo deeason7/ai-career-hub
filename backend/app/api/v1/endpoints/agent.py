@@ -49,7 +49,9 @@ class AgentResponse(BaseModel):
     total_duration_ms: int
 
 
-def _run_agent_bg(task_id: str, job_url: str, resume_text: str, user_id: str) -> None:
+def _run_agent_bg(
+    task_id: str, job_url: str, resume_text: str, user_id: str, *, resume_id: uuid.UUID
+) -> None:
     """Run the pipeline in the threadpool, mirroring each step into the task store.
 
     Must stay a sync function: the scrape tool drives its async fetch with
@@ -75,7 +77,11 @@ def _run_agent_bg(task_id: str, job_url: str, resume_text: str, user_id: str) ->
 
     try:
         result = run_agent(
-            job_url=job_url, resume_text=resume_text, user_id=user_id, on_step=on_step
+            job_url=job_url,
+            resume_text=resume_text,
+            user_id=user_id,
+            on_step=on_step,
+            resume_id=resume_id,
         )
     except Exception as exc:
         logger.error("agent task %s failed: %s", task_id, exc, exc_info=True)
@@ -111,7 +117,12 @@ async def run_agent_analysis(
     task_id = await task_state.create("agent", current_user.id, steps=list(_AGENT_STEPS))
     if task_id:
         background_tasks.add_task(
-            _run_agent_bg, task_id, str(payload.job_url), resume.raw_text, str(current_user.id)
+            _run_agent_bg,
+            task_id,
+            str(payload.job_url),
+            resume.raw_text,
+            str(current_user.id),
+            resume_id=resume.id,
         )
         return JSONResponse(
             status_code=status.HTTP_202_ACCEPTED,
@@ -128,6 +139,7 @@ async def run_agent_analysis(
         job_url=str(payload.job_url),
         resume_text=resume.raw_text,
         user_id=str(current_user.id),
+        resume_id=resume.id,
     )
     return AgentResponse(**agent_result)
 

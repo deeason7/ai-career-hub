@@ -81,7 +81,12 @@ async def _dispatch_to_n8n(cover_letter_id: str, resume_text: str, job_descripti
 
 
 def _run_cover_letter_bg(
-    cover_letter_id: str, user_id: str, resume_text: str, job_description: str
+    cover_letter_id: str,
+    user_id: str,
+    resume_text: str,
+    job_description: str,
+    *,
+    resume_id: uuid.UUID,
 ) -> None:
     """Generate a cover letter, run QA review, and persist the result."""
     from app.services.qa_service import (  # noqa: PLC0415
@@ -98,7 +103,9 @@ def _run_cover_letter_bg(
         retries = 0
 
         for attempt in range(1 + MAX_QA_RETRIES):
-            result = generate_cover_letter(resume_text, job_description, user_id=uuid.UUID(user_id))
+            result = generate_cover_letter(
+                resume_text, job_description, user_id=uuid.UUID(user_id), resume_id=resume_id
+            )
             cover_letter_text = result["cover_letter"]
 
             try:
@@ -326,6 +333,7 @@ async def generate_cover_letter_endpoint(
             str(current_user.id),
             resume.raw_text,
             sanitized_jd,
+            resume_id=resume.id,
         )
 
     return cover_letter
@@ -342,7 +350,7 @@ async def list_cover_letters(
     result = await session.exec(
         select(CoverLetter)
         .where(CoverLetter.user_id == current_user.id)
-        .order_by(CoverLetter.created_at.desc())
+        .order_by(CoverLetter.created_at.desc(), CoverLetter.id.desc())
         .offset(skip)
         .limit(limit)
     )
@@ -598,10 +606,10 @@ async def activate_revision(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Revision not found.")
 
     cl.generated_text = revision.generated_text
-    if revision.qa_score_honesty is not None:
-        cl.qa_score_honesty = revision.qa_score_honesty
-        cl.qa_score_tone = revision.qa_score_tone
-        cl.set_qa_flags(revision.get_qa_flags())
+    cl.qa_score_honesty = revision.qa_score_honesty
+    cl.qa_score_tone = revision.qa_score_tone
+    cl.qa_flags = revision.qa_flags
+    cl.qa_retries = 0
     session.add(cl)
     await session.commit()
     await session.refresh(cl)

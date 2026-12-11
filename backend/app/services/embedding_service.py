@@ -41,10 +41,12 @@ class VectorStore(abc.ABC):
     @abc.abstractmethod
     def query(
         self,
-        user_id: uuid.UUID,
+        user_id: uuid.UUID | str,
         query_embedding: list[float],
         top_k: int,
         source_types: list[str] | None = None,
+        *,
+        source_id: uuid.UUID | None = None,
     ) -> list[dict]:
         """Return a user's nearest chunks as ranked result dicts."""
 
@@ -100,18 +102,23 @@ class ChromaVectorStore(VectorStore):
             metadatas=metadatas,
         )
 
-    def query(self, user_id, query_embedding, top_k, source_types=None):
+    def query(self, user_id, query_embedding, top_k, source_types=None, *, source_id=None):
         collection = self._collection(user_id)
         count = collection.count()
         if count == 0:
             return []
 
-        where_filter = None
+        filters = []
         if source_types:
             if len(source_types) == 1:
-                where_filter = {"source_type": source_types[0]}
+                filters.append({"source_type": source_types[0]})
             else:
-                where_filter = {"source_type": {"$in": source_types}}
+                filters.append({"source_type": {"$in": source_types}})
+        if source_id is not None:
+            filters.append({"source_id": str(source_id)})
+        where_filter = None
+        if filters:
+            where_filter = filters[0] if len(filters) == 1 else {"$and": filters}
 
         results = collection.query(
             query_embeddings=[query_embedding],
@@ -226,14 +233,18 @@ class QdrantVectorStore(VectorStore):
         """Deterministic point id so re-embedding replaces the same chunk."""
         return str(uuid.uuid5(_POINT_NAMESPACE, f"{user_id}:{source_id}:{chunk_index}"))
 
-    def _user_filter(self, user_id, source_types: list[str] | None = None):
-        """Build the mandatory user_id filter, optionally narrowed by source_type."""
+    def _user_filter(
+        self, user_id, source_types: list[str] | None = None, *, source_id: uuid.UUID | None = None
+    ):
+        """Build the mandatory user filter and any document filters."""
         m = self._models()
         must = [m.FieldCondition(key="user_id", match=m.MatchValue(value=str(user_id)))]
         if source_types:
             must.append(
                 m.FieldCondition(key="source_type", match=m.MatchAny(any=list(source_types)))
             )
+        if source_id is not None:
+            must.append(m.FieldCondition(key="source_id", match=m.MatchValue(value=str(source_id))))
         return m.Filter(must=must)
 
     def upsert(self, user_id, ids, embeddings, documents, metadatas):
@@ -255,13 +266,13 @@ class QdrantVectorStore(VectorStore):
         ]
         self._get_client().upsert(collection_name=self._name(), points=points)
 
-    def query(self, user_id, query_embedding, top_k, source_types=None):
+    def query(self, user_id, query_embedding, top_k, source_types=None, *, source_id=None):
         self._ensure_collection()
         response = self._get_client().query_points(
             collection_name=self._name(),
             query=query_embedding,
             limit=top_k,
-            query_filter=self._user_filter(user_id, source_types),
+            query_filter=self._user_filter(user_id, source_types, source_id=source_id),
             with_payload=True,
         )
 
@@ -417,10 +428,12 @@ def embed_document(
 
 
 def retrieve_context(
-    user_id: uuid.UUID,
+    user_id: uuid.UUID | str,
     query: str,
     top_k: int = 6,
     source_types: list[str] | None = None,
+    *,
+    source_id: uuid.UUID | None = None,
 ) -> list[dict]:
     """Semantic search across a user's embeddings, nearest first.
 
@@ -428,7 +441,7 @@ def retrieve_context(
     """
     model = _get_model()
     query_embedding = model.encode([query], show_progress_bar=False)[0].tolist()
-    return _get_store().query(user_id, query_embedding, top_k, source_types)
+    return _get_store().query(user_id, query_embedding, top_k, source_types, source_id=source_id)
 
 
 def delete_embeddings(user_id: uuid.UUID, source_id: uuid.UUID) -> int:

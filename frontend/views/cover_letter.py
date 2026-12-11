@@ -1,15 +1,18 @@
 """Cover letter generation, refinement, and history page."""
 
 import time
-from datetime import UTC, datetime
 
+import requests
 import streamlit as st
 
 from api_client import api, detail, safe_json
 from components import (
     job_description_input,
+    lifecycle_badge,
     loading_spinner,
     render_qa_scores,
+    resume_selectbox,
+    seed_shared_jd,
     show_error,
     toast_success,
 )
@@ -19,6 +22,7 @@ from ui import empty_state, nav_to, page_header, poll_outcome, poll_task
 # regenerations). Past this the task is almost certainly orphaned; the backend
 # reaper will fail it eventually, but the UI should stop polling much sooner.
 _GENERATE_TIMEOUT_S = 180
+_HISTORY_PAGE_SIZE = 5
 
 _OUTCOME_ERRORS = {
     "failed": "Generation failed on the server. Try again in a minute.",
@@ -82,12 +86,58 @@ def _generation_status() -> None:
     st.rerun(scope="app")
 
 
+def _saved_text(label: str, text: str, *, key: str, height: int) -> None:
+    # A keyed text area retains its value across reruns. Replace it with the saved text.
+    st.session_state[key] = text
+    st.text_area(label, height=height, key=key, disabled=True)
+
+
+def _saved_letter_downloads(cl_id: str, text: str, *, key: str) -> None:
+    txt, pdf = st.columns(2)
+    txt.download_button(
+        "⬇ Download TXT",
+        text,
+        file_name="cover_letter.txt",
+        key=f"{key}_txt",
+        on_click="ignore",
+        use_container_width=True,
+    )
+    if not pdf.button(
+        "📄 Download PDF", key=f"{key}_pdf", use_container_width=True, type="primary"
+    ):
+        return
+    try:
+        response = api("get", f"/cover-letters/{cl_id}/pdf")
+    except requests.RequestException:
+        show_error("Could not load the PDF. Please try again.")
+        return
+    if response.status_code != 200 or not response.content.startswith(b"%PDF-"):
+        show_error("Could not load the PDF. Please try again.")
+        return
+    pdf.download_button(
+        "⬇ Save PDF",
+        response.content,
+        file_name="cover_letter.pdf",
+        mime="application/pdf",
+        key=f"{key}_pdf_save",
+        on_click="ignore",
+    )
+
+
 def _render_active_letter() -> None:
     """The letter being worked on, rendered from state so it survives reruns."""
     cl_id = st.session_state.get("active_cl_id")
     if not cl_id or st.session_state.get("cl_generate"):
         return
-    cl = safe_json(api("get", f"/cover-letters/{cl_id}"), {})
+    try:
+        response = api("get", f"/cover-letters/{cl_id}")
+    except requests.RequestException:
+        response = None
+    cl = safe_json(response) if response is not None and response.status_code == 200 else None
+    if not isinstance(cl, dict):
+        show_error("Could not load the active cover letter.")
+        st.button("Retry active letter")
+        return
     text = cl.get("generated_text")
     if not text:
         return
@@ -96,38 +146,8 @@ def _render_active_letter() -> None:
     st.subheader("📝 Your Cover Letter")
     if cl.get("qa_score_honesty") is not None:
         render_qa_scores(cl.get("qa_score_honesty"), cl.get("qa_score_tone"), cl.get("qa_flags"))
-    st.text_area(
-        "Generated cover letter",
-        text,
-        height=450,
-        key=f"cl_generated_{cl_id}",
-        label_visibility="collapsed",
-    )
-    dl1, dl2 = st.columns(2)
-    dl1.download_button(
-        "⬇ Download TXT",
-        text,
-        file_name="cover_letter.txt",
-        key=f"cl_txt_{cl_id}",
-        use_container_width=True,
-    )
-    if dl2.button(
-        "📄 Download PDF",
-        key=f"cl_pdf_{cl_id}",
-        use_container_width=True,
-        type="primary",
-    ):
-        pdf_resp = api("get", f"/cover-letters/{cl_id}/pdf")
-        if pdf_resp.status_code == 200:
-            dl2.download_button(
-                "⬇ Save PDF",
-                pdf_resp.content,
-                file_name="cover_letter.pdf",
-                mime="application/pdf",
-                key=f"cl_pdf_save_{cl_id}",
-            )
-        else:
-            show_error("Could not generate PDF.")
+    _saved_text("Active cover letter (read-only)", text, key=f"cl_generated_{cl_id}", height=450)
+    _saved_letter_downloads(cl_id, text, key=f"active_{cl_id}")
     _show_rag_context()
 
     st.divider()
@@ -200,6 +220,7 @@ def _render_revision_history(cl_id: str) -> None:
     count = len(revisions)
     id_to_version = {rev["id"]: rev["version_number"] for rev in revisions}
     st.subheader(f"📋 Version History ({count} revision{'s' if count != 1 else ''})")
+    st.caption("Activate a revision to export it as a PDF.")
     for rev in revisions:
         v = rev["version_number"]
         lineage = _lineage_tag(rev, id_to_version)
@@ -223,8 +244,8 @@ def _render_revision_history(cl_id: str) -> None:
                     rev.get("qa_score_tone"),
                     rev.get("qa_flags"),
                 )
-            st.text_area(
-                "Revised text",
+            _saved_text(
+                "Revision (read-only)",
                 rev["generated_text"],
                 height=300,
                 key=f"rev_text_{rev['id']}",
@@ -235,6 +256,7 @@ def _render_revision_history(cl_id: str) -> None:
                 rev["generated_text"],
                 file_name=f"cover_letter_v{v}.txt",
                 key=f"rev_dl_{rev['id']}",
+                on_click="ignore",
                 use_container_width=True,
             )
             if rc2.button(
@@ -258,15 +280,17 @@ def _render_revision_history(cl_id: str) -> None:
                     show_error(detail(act_resp, "Activation failed."))
 
 
-def page_cover_letter() -> None:
-    page_header("✉️", "Cover Letter")
-    st.markdown(
-        "Drafts a letter from **your resume only** (RAG retrieval), then an AI judge "
-        "reviews it for honesty before you see it."
-    )
-
-    resumes = safe_json(api("get", "/resumes/"), []) if st.session_state.token else []
-    if not isinstance(resumes, list) or not resumes:
+def _render_generation_form() -> None:
+    try:
+        response = api("get", "/resumes/")
+    except requests.RequestException:
+        response = None
+    resumes = safe_json(response) if response is not None and response.status_code == 200 else None
+    if not isinstance(resumes, list):
+        show_error("Could not load resumes for a new cover letter.")
+        st.button("Retry resumes")
+        return
+    if not resumes:
         if empty_state(
             "📄",
             "Upload a resume to get started",
@@ -276,19 +300,25 @@ def page_cover_letter() -> None:
             nav_to("resumes")
         return
 
-    resume_options = {r["name"]: r["id"] for r in resumes}
-    active = next((r["name"] for r in resumes if r["is_active"]), list(resume_options.keys())[0])
-    selected_name = st.selectbox(
-        "Choose Resume",
-        list(resume_options.keys()),
-        index=list(resume_options.keys()).index(active),
+    match = st.session_state.pop("cover_letter_match", None)
+    if match:
+        seed_shared_jd(match["job_description"])
+        st.session_state["cover_letter_resume_id"] = match["resume_id"]
+        if not any(r["id"] == match["resume_id"] for r in resumes):
+            st.warning("The analyzed resume is no longer available. Choose a resume to continue.")
+
+    selected_id = resume_selectbox(
+        resumes,
+        key="cover_letter_resume_id",
+        label="Choose Resume",
     )
-    selected_id = resume_options[selected_name]
 
     jd = job_description_input("cover_letter", height=300, label="Paste the Job Description")
 
     in_flight = bool(st.session_state.get("cl_generate"))
-    if st.button("🚀 Generate Cover Letter", type="primary", disabled=in_flight):
+    if st.button(
+        "🚀 Generate Cover Letter", type="primary", disabled=in_flight or selected_id is None
+    ):
         if not jd.strip():
             show_error("Please paste the job description.")
         else:
@@ -314,7 +344,16 @@ def page_cover_letter() -> None:
                 }
                 st.rerun()
 
-    if in_flight:
+
+def page_cover_letter() -> None:
+    page_header("✉️", "Cover Letter")
+    st.markdown(
+        "Drafts a letter from **your resume only** (RAG retrieval), then an AI judge "
+        "reviews it for honesty before you see it."
+    )
+    _render_generation_form()
+
+    if st.session_state.get("cl_generate"):
         # Poll inside a fragment: only the status block re-runs every 2s, so the
         # page never freezes mid-generation (the old loop blocked the whole app).
         st.fragment(_generation_status, run_every="2s")()
@@ -367,67 +406,55 @@ def page_cover_letter() -> None:
         run_every = "3s" if st.session_state.get("refine_polling") else None
         st.fragment(_render_revision_history, run_every=run_every)(active_cl_id)
 
+    _render_saved_letter_history()
+
+
+def _set_history_page(page: int) -> None:
+    st.session_state["cover_letter_history_page"] = page
+
+
+def _render_saved_letter_history() -> None:
     st.divider()
     st.subheader("📜 Past Cover Letters")
-    history = safe_json(api("get", "/cover-letters/"), [])
-    if isinstance(history, list) and history:
-        for cl in history[:5]:
-            cl_expiry_tag = ""
-            if cl.get("expires_at"):
-                try:
-                    exp = datetime.fromisoformat(cl["expires_at"].replace("Z", "+00:00"))
-                    if exp.tzinfo is None:
-                        exp = exp.replace(tzinfo=UTC)
-                    days_left = (exp - datetime.now(UTC)).days
-                    if days_left < 0:
-                        cl_expiry_tag = "  🔴 expired"
-                    elif days_left == 0:
-                        cl_expiry_tag = "  🔴 expires today"
-                    elif days_left <= 3:
-                        cl_expiry_tag = f"  🟠 {days_left}d left"
-                    else:
-                        cl_expiry_tag = f"  🗓️ {days_left}d left"
-                except (ValueError, AttributeError):
-                    pass
-            status_label = cl.get("status", "")
-            with st.expander(
-                f"Cover Letter — {cl['created_at'][:10]}{cl_expiry_tag} | Status: `{status_label}`"
-            ):
-                if cl.get("generated_text"):
-                    st.text_area(
-                        "Past cover letter",
-                        cl["generated_text"],
-                        height=250,
-                        key=f"hist_{cl['id']}",
-                        label_visibility="collapsed",
-                    )
-                    if st.button("✏️ Refine this letter", key=f"load_refine_{cl['id']}"):
-                        st.session_state["active_cl_id"] = cl["id"]
-                        st.rerun()
-                    hc1, hc2 = st.columns(2)
-                    hc1.download_button(
-                        "⬇ TXT",
-                        cl["generated_text"],
-                        file_name="cover_letter.txt",
-                        key=f"txt_{cl['id']}",
-                        use_container_width=True,
-                    )
-                    if hc2.button(
-                        "📄 PDF",
-                        key=f"pdf_btn_{cl['id']}",
-                        use_container_width=True,
-                        type="primary",
-                    ):
-                        pdf_resp = api("get", f"/cover-letters/{cl['id']}/pdf")
-                        if pdf_resp.status_code == 200:
-                            st.download_button(
-                                "⬇ Save PDF",
-                                pdf_resp.content,
-                                file_name="cover_letter.pdf",
-                                mime="application/pdf",
-                                key=f"pdf_save_{cl['id']}",
-                            )
-                        else:
-                            show_error("Could not generate PDF.")
-    else:
+    page = st.session_state.get("cover_letter_history_page", 0)
+    params = {"skip": page * _HISTORY_PAGE_SIZE, "limit": _HISTORY_PAGE_SIZE + 1}
+    try:
+        response = api("get", "/cover-letters/", params=params)
+    except requests.RequestException:
+        response = None
+    history = safe_json(response) if response is not None and response.status_code == 200 else None
+    if not isinstance(history, list):
+        show_error("Could not load saved cover letters.")
+        st.button("Retry saved letters")
+        return
+    if not history:
+        if page:
+            _set_history_page(0)
+            st.rerun()
         st.info("No cover letters generated yet.")
+        return
+
+    for cl in history[:_HISTORY_PAGE_SIZE]:
+        cl_id = cl["id"]
+        expiry = lifecycle_badge(cl.get("expires_at"))
+        status = cl.get("status", "")
+        with st.expander(f"Cover Letter — {cl['created_at'][:10]}{expiry} | Status: `{status}`"):
+            text = cl.get("generated_text")
+            if not text:
+                continue
+            _saved_text("Saved cover letter (read-only)", text, key=f"hist_{cl_id}", height=250)
+            if st.button("✏️ Refine this letter", key=f"load_refine_{cl_id}"):
+                st.session_state["active_cl_id"] = cl_id
+                st.rerun()
+            _saved_letter_downloads(cl_id, text, key=f"history_{cl_id}")
+
+    has_next = len(history) > _HISTORY_PAGE_SIZE
+    if page or has_next:
+        previous, current, next_page = st.columns(3)
+        previous.button(
+            "Previous", disabled=page == 0, on_click=_set_history_page, args=(page - 1,)
+        )
+        current.caption(f"Page {page + 1}")
+        next_page.button(
+            "Next", disabled=not has_next, on_click=_set_history_page, args=(page + 1,)
+        )

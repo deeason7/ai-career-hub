@@ -1,4 +1,6 @@
-"""Shared UI primitives — notifications, badges, spinners."""
+"""Shared UI primitives — notifications, badges, spinners, form controls."""
+
+from collections import Counter
 
 import streamlit as st
 
@@ -49,6 +51,32 @@ def lifecycle_badge(expires_at: str | None, is_permanent: bool = False) -> str:
 def loading_spinner(label: str = "Working…"):
     """Return a context manager for a spinner with a consistent label style."""
     return st.spinner(f"⏳ {label}")
+
+
+def resume_labels(resumes: list[dict]) -> dict[str, str]:
+    """Label résumé IDs without collapsing files with the same name."""
+    labels = {r["id"]: f"{r['name']} ({r['original_filename']})" for r in resumes}
+    counts = Counter(labels.values())
+    for resume in resumes:
+        resume_id = resume["id"]
+        label = labels[resume_id]
+        if counts[label] > 1:
+            date = resume["created_at"][:10]
+            labels[resume_id] = f"{label} · {date} · {resume_id}"
+    return labels
+
+
+def resume_selectbox(resumes: list[dict], *, key: str, label: str = "Resume") -> str | None:
+    """Select by ID, defaulting to the active résumé on the first render."""
+    labels = resume_labels(resumes)
+    if key not in st.session_state:
+        st.session_state[key] = next(
+            (r["id"] for r in resumes if r["is_active"]), next(iter(labels), None)
+        )
+    elif st.session_state[key] not in labels:
+        # A deleted or expired selection must not silently switch the source.
+        st.session_state[key] = None
+    return st.selectbox(label, list(labels), index=None, format_func=labels.__getitem__, key=key)
 
 
 # Mirrors the backend HALLUCINATION_THRESHOLD: honesty below this is where generation

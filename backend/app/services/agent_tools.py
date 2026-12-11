@@ -299,9 +299,11 @@ def tool_write_cover_letter(state: dict) -> dict:
 
     start = time.perf_counter()
     try:
-        user_id = state.get("user_id")
         result = generate_cover_letter(
-            state["resume_text"], state["job_description"], user_id=user_id
+            state["resume_text"],
+            state["job_description"],
+            user_id=state.get("user_id"),
+            resume_id=state.get("resume_id"),
         )
         elapsed = int((time.perf_counter() - start) * 1000)
         letter = result.get("cover_letter", "")

@@ -1,7 +1,7 @@
 """Tests for cover letter refinement endpoints."""
 
 import uuid
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 import pytest_asyncio
@@ -150,6 +150,54 @@ async def test_list_revisions_requires_auth(client: AsyncClient, cover_letter_id
 
 
 # --- Activate revision endpoint ---
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("honesty,tone,flags", [(None, None, None), (8, 7, '["review"]')])
+async def test_activate_replaces_all_previous_qa(honesty, tone, flags):
+    from app.api.v1.endpoints.cover_letters import activate_revision
+    from app.models.cover_letter import CoverLetter
+    from app.models.cover_letter_revision import CoverLetterRevision
+    from app.models.user import User
+
+    user = User(email="sample@example.com", hashed_password="unused")
+    letter = CoverLetter(
+        user_id=user.id,
+        resume_id=uuid.uuid4(),
+        job_description="Example posting",
+        generated_text="Original letter",
+        qa_score_honesty=10,
+        qa_score_tone=9,
+        qa_flags='["old review"]',
+        qa_retries=2,
+    )
+    revision = CoverLetterRevision(
+        cover_letter_id=letter.id,
+        version_number=1,
+        generated_text="Revised letter",
+        user_command="Shorten the draft",
+        qa_score_honesty=honesty,
+        qa_score_tone=tone,
+        qa_flags=flags,
+    )
+    rows = Mock(first=Mock(return_value=revision))
+    session = Mock(
+        get=AsyncMock(return_value=letter),
+        exec=AsyncMock(return_value=rows),
+        commit=AsyncMock(),
+        refresh=AsyncMock(),
+    )
+
+    result = await activate_revision(letter.id, 1, user, session)
+
+    assert result.generated_text == "Revised letter"
+    assert (result.qa_score_honesty, result.qa_score_tone, result.qa_flags) == (
+        honesty,
+        tone,
+        flags,
+    )
+    assert result.qa_retries == 0
+    session.commit.assert_awaited_once()
 
 
 @pytest.mark.asyncio

@@ -145,18 +145,24 @@ class TestToolWriteCoverLetter:
     def test_success_generates_letter(self):
         from app.services.agent_tools import tool_write_cover_letter
 
+        user_id, resume_id = str(uuid.uuid4()), uuid.uuid4()
+        resume_text = "Experienced developer..."
+        posting = "Looking for a developer..."
         mock_result = {"cover_letter": "Dear Hiring Manager...", "chunks_used": 1}
         with patch(
             "app.services.cover_letter.generate_cover_letter",
             return_value=mock_result,
-        ):
+        ) as generate:
             result = tool_write_cover_letter(
                 {
-                    "resume_text": "Experienced developer...",
-                    "job_description": "Looking for a developer...",
+                    "user_id": user_id,
+                    "resume_id": resume_id,
+                    "resume_text": resume_text,
+                    "job_description": posting,
                 }
             )
 
+        generate.assert_called_once_with(resume_text, posting, user_id=user_id, resume_id=resume_id)
         assert result["cover_letter"]["cover_letter"] == "Dear Hiring Manager..."
         assert result["steps_completed"][0]["status"] == "success"
 
@@ -194,6 +200,7 @@ class TestAgentGraph:
     def test_full_run_with_mocked_tools(self):
         from app.services.agent_graph import run_agent
 
+        resume_id = uuid.uuid4()
         mock_jd = "We need a Python developer at TestCo for an ML Engineer role..."
         mock_scrape = {
             "job_description": mock_jd,
@@ -264,7 +271,9 @@ class TestAgentGraph:
             patch("app.services.agent_graph.tool_search_company", return_value=mock_search),
             patch("app.services.agent_graph.tool_score_ats", return_value=mock_ats),
             patch("app.services.agent_graph.tool_analyze_gaps", return_value=mock_gaps),
-            patch("app.services.agent_graph.tool_write_cover_letter", return_value=mock_cl),
+            patch(
+                "app.services.agent_graph.tool_write_cover_letter", return_value=mock_cl
+            ) as write_cover_letter,
             patch("app.services.agent_graph.tool_generate_questions", return_value=mock_iq),
             patch("app.services.agent_graph._compiled_graph", None),
         ):
@@ -272,8 +281,10 @@ class TestAgentGraph:
                 job_url="https://example.com/job/1",
                 resume_text="Python developer with 5 years experience",
                 user_id="test-user-id",
+                resume_id=resume_id,
             )
 
+        assert write_cover_letter.call_args.args[0]["resume_id"] == resume_id
         assert result["status"] == "completed"
         assert len(result["steps"]) == 7
         assert result["summary"]["company"] == "TestCo"
@@ -397,8 +408,9 @@ class TestAnalyzeEndpoint:
         body = resp.json()
         assert body["status"] == "PENDING"
 
-        # Regression: the pipeline must receive the resume's raw_text.
+        # The pipeline uses both the selected résumé's raw text and its ID.
         assert "Experienced Python engineer" in mock_run.call_args.kwargs["resume_text"]
+        assert mock_run.call_args.kwargs["resume_id"] == uuid.UUID(active_resume)
 
         poll = await client.get(f"/api/v1/agent/task/{body['task_id']}", headers=auth_headers)
         assert poll.status_code == 200
@@ -415,7 +427,7 @@ class TestAnalyzeEndpoint:
     ):
         # The bg runner mirrors what the scraper read into task meta mid-run,
         # so the client can flag a login-wall stub before the run finishes.
-        def fake_run(job_url, resume_text, user_id, on_step=None):
+        def fake_run(job_url, resume_text, user_id, on_step=None, *, resume_id):
             if on_step:
                 on_step(
                     {
@@ -471,7 +483,7 @@ class TestAnalyzeEndpoint:
     async def test_inline_when_store_unavailable(
         self, client, auth_headers, active_resume, no_task_store
     ):
-        with patch(_RUN_AGENT_PATCH, return_value=_CANNED_RESULT):
+        with patch(_RUN_AGENT_PATCH, return_value=_CANNED_RESULT) as mock_run:
             resp = await client.post(
                 "/api/v1/agent/analyze",
                 json={"job_url": "https://example.com/job/1", "resume_id": active_resume},
@@ -480,6 +492,7 @@ class TestAnalyzeEndpoint:
 
         assert resp.status_code == 200
         assert resp.json()["status"] == "completed"
+        assert mock_run.call_args.kwargs["resume_id"] == uuid.UUID(active_resume)
 
     @pytest.mark.asyncio
     async def test_poll_unknown_task_404(self, client, auth_headers, fake_task_store):

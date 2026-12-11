@@ -6,6 +6,7 @@ import requests
 import streamlit as st
 
 from api_client import api, safe_json
+from components import resume_selectbox
 from ui import (
     chip_row,
     empty_state,
@@ -176,8 +177,6 @@ def page_agent() -> None:
             nav_to("resumes")
         return
 
-    resume_options = {f"{r['original_filename']}": r["id"] for r in resumes}
-
     col1, col2 = st.columns([3, 1])
     with col1:
         job_url = st.text_input(
@@ -186,7 +185,7 @@ def page_agent() -> None:
             help="Paste any job listing URL — the agent will scrape it automatically.",
         )
     with col2:
-        selected_resume = st.selectbox("Resume", options=list(resume_options.keys()))
+        resume_id = resume_selectbox(resumes, key="agent_resume_id")
 
     st.caption(
         "⚠️ Login-walled sites (LinkedIn especially) can return partial text — the run "
@@ -198,13 +197,8 @@ def page_agent() -> None:
         "🚀 Run Agent",
         type="primary",
         use_container_width=True,
-        disabled=not job_url or in_flight,
+        disabled=not job_url or not resume_id or in_flight,
     ):
-        if not job_url or not selected_resume:
-            st.error("Please provide a job URL and select a resume.")
-            return
-
-        resume_id = resume_options[selected_resume]
         with loading("Starting the agent…"):
             try:
                 resp = api(
