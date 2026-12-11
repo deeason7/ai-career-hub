@@ -1,7 +1,8 @@
 import uuid
 from datetime import UTC, date, datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Annotated, Literal, Optional, get_args
 
+from pydantic import StringConstraints, field_validator
 from sqlalchemy import Column, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlmodel import Field, Relationship, SQLModel
@@ -11,10 +12,21 @@ if TYPE_CHECKING:
     from app.models.user import User
 
 
+JobStatus = Literal[
+    "wishlist", "applied", "phone_screen", "interview", "offer", "rejected", "accepted"
+]
+JOB_STATUSES = get_args(JobStatus)
+_NAME_MAX_LENGTH = 255
+_URL_MAX_LENGTH = 500
+_RequiredName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=_NAME_MAX_LENGTH)
+]
+
+
 class JobApplicationBase(SQLModel):
-    company: str = Field(max_length=255)
-    role: str = Field(max_length=255)
-    job_url: str | None = Field(default=None, max_length=500)
+    company: str = Field(max_length=_NAME_MAX_LENGTH)
+    role: str = Field(max_length=_NAME_MAX_LENGTH)
+    job_url: str | None = Field(default=None, max_length=_URL_MAX_LENGTH)
     status: str = Field(default="wishlist", max_length=50)
     notes: str | None = Field(default=None)
     applied_at: datetime | None = Field(default=None)
@@ -48,17 +60,26 @@ class JobApplication(JobApplicationBase, table=True):
 
 
 class JobApplicationCreate(JobApplicationBase):
-    pass
+    company: _RequiredName
+    role: _RequiredName
+    status: JobStatus = "wishlist"
 
 
 class JobApplicationUpdate(SQLModel):
-    company: str | None = None
-    role: str | None = None
-    job_url: str | None = None
-    status: str | None = None
+    company: _RequiredName | None = None
+    role: _RequiredName | None = None
+    job_url: str | None = Field(default=None, max_length=_URL_MAX_LENGTH)
+    status: JobStatus | None = None
     notes: str | None = None
     applied_at: datetime | None = None
     deadline: date | None = None
+
+    @field_validator("company", "role", "status")
+    @classmethod
+    def reject_null(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("Must not be null")
+        return value
 
 
 class JobApplicationRead(JobApplicationBase):

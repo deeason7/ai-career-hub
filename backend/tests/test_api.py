@@ -144,6 +144,64 @@ async def test_create_job_application(client: AsyncClient, auth_token: str):
     data = response.json()
     assert data["company"] == "Google"
     assert data["status"] == "applied"
+    assert data["applied_at"]
+
+
+@pytest.mark.asyncio
+async def test_tracker_stamps_first_transition_and_preserves_explicit_nulls(
+    client: AsyncClient, auth_headers: dict
+):
+    created = await client.post(
+        "/api/v1/jobs/",
+        json={"company": "Example", "role": "Engineer", "deadline": "2027-01-15"},
+        headers=auth_headers,
+    )
+    assert created.status_code == 201
+    row = created.json()
+    assert row["applied_at"] is None
+    path = f"/api/v1/jobs/{row['id']}"
+
+    applied = await client.patch(
+        path, json={"status": "applied", "deadline": None}, headers=auth_headers
+    )
+    assert applied.status_code == 200
+    stamp = applied.json()["applied_at"]
+    assert stamp
+    assert applied.json()["deadline"] is None
+
+    updated = await client.patch(path, json={"status": "interview"}, headers=auth_headers)
+    assert updated.status_code == 200
+    assert updated.json()["applied_at"] == stamp
+
+    cleared = await client.patch(
+        path, json={"status": "applied", "applied_at": None}, headers=auth_headers
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["applied_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_tracker_rejects_invalid_patch_values(client: AsyncClient, auth_headers: dict):
+    created = await client.post(
+        "/api/v1/jobs/", json={"company": "Example", "role": "Engineer"}, headers=auth_headers
+    )
+    assert created.status_code == 201
+    path = f"/api/v1/jobs/{created.json()['id']}"
+
+    for invalid in (
+        {"company": None},
+        {"company": " "},
+        {"company": "x" * 256},
+        {"role": None},
+        {"role": " "},
+        {"role": "x" * 256},
+        {"job_url": "https://example.test/" + "x" * 500},
+        {"status": " "},
+        {"status": "unknown"},
+        {"status": None},
+    ):
+        response = await client.patch(path, json=invalid, headers=auth_headers)
+        assert response.status_code == 422, invalid
 
 
 @pytest.mark.asyncio
