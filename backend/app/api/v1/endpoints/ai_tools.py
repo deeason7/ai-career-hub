@@ -67,9 +67,8 @@ async def ats_score(
 ):
     """Score the resume against a job description. Rate limited: 20 req/min per IP."""
     resume_text = await _get_resume_text(payload.resume_id, current_user, session)
-    result = await asyncio.to_thread(
-        calculate_ats_score, resume_text, sanitize_text(payload.job_description)
-    )
+    jd = sanitize_text(payload.job_description, preserve_newlines=True)
+    result = await asyncio.to_thread(calculate_ats_score, resume_text, jd)
     return {
         "score": result.score,
         "semantic_score": result.semantic_score,

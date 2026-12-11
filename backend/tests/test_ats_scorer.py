@@ -167,8 +167,7 @@ def test_no_repeated_word_phrases():
 
 
 def test_strip_survives_whitespace_collapse():
-    # The request pipeline flattens newlines before the scorer runs — the EEO
-    # block must still be dropped on sentence boundaries alone.
+    # Pasted or scraped postings can already arrive flattened.
     flat = sanitize_text(LINKEDIN_STYLE_JD)
     assert "\n" not in flat
     surfaced = _surfaced_keywords(flat)
@@ -176,6 +175,32 @@ def test_strip_survives_whitespace_collapse():
     assert "dental" not in surfaced
     _, matched, _ = _score_keywords(KEYWORD_RESUME, flat)
     assert "python" in matched
+
+
+def test_ats_keeps_unpunctuated_requirements_before_boilerplate():
+    posting = "We build software.\nPython and Kafka\nWe are an equal opportunity employer."
+    cleaned = sanitize_text(posting, preserve_newlines=True)
+    assert _strip_boilerplate(cleaned) == "We build software. Python and Kafka"
+    _, matched, missing = _score_keywords("Skills: Python", cleaned)
+    assert "python" in matched
+    assert "kafka" in missing
+
+
+def test_keyword_coverage_cannot_be_perfect_with_missing_skills():
+    posting = "Python FastAPI PostgreSQL Kubernetes Airflow Rust"
+    score, matched, missing = _score_keywords("Python FastAPI PostgreSQL Kubernetes", posting)
+    assert "fastapi postgresql" in matched
+    assert missing == ["airflow", "rust"]
+    assert score < 100
+    assert _score_keywords(posting, posting)[0] == 100
+
+
+def test_keyword_coverage_rewards_matching_a_priority_phrase():
+    posting = "Machine learning with Python"
+    separate, _, missing = _score_keywords("Machine maintenance. Learning Python", posting)
+    together, _, _ = _score_keywords("Machine learning with Python", posting)
+    assert "machine learning" in missing
+    assert separate < together == 100
 
 
 def test_strip_never_empties_a_pure_boilerplate_jd():

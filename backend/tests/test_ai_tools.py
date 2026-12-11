@@ -52,14 +52,19 @@ async def resume_id(client: AsyncClient, auth_headers: dict) -> str:
 
 @pytest.mark.asyncio
 async def test_ats_score_returns_shape(client: AsyncClient, auth_headers: dict, resume_id: str):
-    with patch(_ATS_PATCH, return_value=_ats_result()):
+    posting = "<b>Requirements</b>\nPython and Kafka\nWe are an equal opportunity employer."
+    with patch(_ATS_PATCH, return_value=_ats_result()) as score:
         resp = await client.post(
             "/api/v1/ai/ats-score",
-            json={"job_description": "Python backend engineer role", "resume_id": resume_id},
+            json={"job_description": posting, "resume_id": resume_id},
             headers=auth_headers,
         )
     assert resp.status_code == 200
     assert resp.json()["score"] == 72.0
+    assert (
+        score.call_args.args[1]
+        == "Requirements\nPython and Kafka\nWe are an equal opportunity employer."
+    )
 
 
 @pytest.mark.asyncio
