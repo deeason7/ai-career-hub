@@ -107,14 +107,15 @@ an independently generated value, and add your Groq key or leave it blank for
 Ollama. Follow the [setup guide](CONTRIBUTING.md#running-locally) for exact values.
 
 ```bash
-docker compose --env-file backend/.env up --build -d
+make config
+make up
 ```
 
 For Ollama, pull its models after the service starts:
 
 ```bash
-docker compose exec ollama ollama pull llama3.2:3b
-docker compose exec ollama ollama pull nomic-embed-text
+docker compose --env-file backend/.env exec ollama ollama pull llama3.2:3b
+docker compose --env-file backend/.env exec ollama ollama pull nomic-embed-text
 ```
 
 Open [the workspace](http://localhost:8501) or [local API docs](http://localhost:8000/docs).

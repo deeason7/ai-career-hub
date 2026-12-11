@@ -96,18 +96,21 @@ Generate independent values for the database password and signing key:
 python3 -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Start with the same environment file used for Compose interpolation:
+Validate and start the local stack:
 
 ```bash
-docker compose --env-file backend/.env config --quiet
-docker compose --env-file backend/.env up --build -d
+make config
+make up
 ```
 
-The API's service-level `env_file` populates its container. The CLI `--env-file`
-also supplies the database service's `${POSTGRES_*}` values. These are separate
-steps; omitting the CLI flag can leave the database and API using different
-credentials. See [Docker's interpolation guide](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
-and the project's [configuration reference](docs/CONFIGURATION.md).
+Make uses `backend/.env` for Compose interpolation and the API container. Set
+`ENV_FILE` to use another local file. Run `make build` to rebuild after dependency
+or Dockerfile changes. [Configuration reference](docs/CONFIGURATION.md)
+
+```bash
+make ENV_FILE=backend/.env.local config
+make ENV_FILE=backend/.env.local up
+```
 
 Existing database volumes keep the credentials used at initialization. Editing an
 environment file does not change those credentials; use the matching local settings
@@ -119,8 +122,10 @@ A nonempty Groq key selects hosted generation. For local Ollama, leave the key b
 and pull both the chat model and the legacy retrieval embedding model:
 
 ```bash
-docker compose exec ollama ollama pull llama3.2:3b
-docker compose exec ollama ollama pull nomic-embed-text
+env_file=backend/.env  # Use the same path you used for make up.
+export CAREERHUB_ENV_FILE="$env_file"
+docker compose --env-file "$env_file" exec ollama ollama pull llama3.2:3b
+docker compose --env-file "$env_file" exec ollama ollama pull nomic-embed-text
 ```
 
 The first image build and model downloads need internet access. MiniLM is downloaded
@@ -133,39 +138,25 @@ on first use in development; the production Dockerfile packages it during the bu
 - [Development API docs](http://localhost:8000/docs)
 
 Use the [sample application walkthrough](README.md#try-your-first-application) to
-exercise the workflow. Stop containers with `docker compose down`; named data
+exercise the workflow. Stop containers with `make down`. Named development data
 volumes are retained.
 
 ### Run tests
 
-Frontend, maintenance, documentation and scoring checks:
+Run the backend, frontend, maintenance, documentation and scoring checks:
 
 ```bash
+make test           # backend lint, format and tests
 make test-frontend  # tests in the frontend image
 make test-probes    # stdlib readiness, documentation and release checks
 make docs-check     # local links, anchors and current release versions
 make evals          # real-model scoring checks; first run may download MiniLM
 ```
 
-The backend test service uses a separate `careerhub_test` database and recreates its
-schema. **Never point tests at application data or a hosted database.** With the
-custom database credentials from the setup above, override only the test login:
-
-```bash
-docker compose --env-file backend/.env \
-  -f docker-compose.yml -f - run --rm --build test <<'YAML'
-services:
-  test:
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?Set your local database user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set your local database password}
-YAML
-```
-
-This keeps the test service's `db` host, `careerhub_test` database, test signing key,
-and mocked provider configuration. [Compose merges the override](https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/)
-by environment-variable name. If your existing local stack uses the published
-Compose development defaults, `make test` remains the shorthand.
+`make test` starts a dedicated `test-db` service with fixed local test credentials
+and no host port. Fixtures recreate its `careerhub_test` schema. The test database
+uses temporary storage, and `make down` stops it alongside the development stack.
+Custom development credentials apply only to the application database.
 
 `TESTING=true` is set in the test service and CI to disable route rate limits.
 Keep it false in the normal application. Eight live-LLM tests are expected failures
@@ -176,10 +167,10 @@ without provider credentials; the regression suite uses mocks for external gener
 | Symptom | First check |
 |---|---|
 | Cannot connect to Docker | Start the engine and check `docker info` |
-| Database password authentication fails | Use `--env-file backend/.env`; verify credentials match the existing volume |
+| Database password authentication fails | Verify the selected `ENV_FILE` and existing development volume use the same credentials |
 | Port already in use | Check other services using 5432, 6379, 8000, 8501, 11434, or 80 |
 | Ollama reports a missing model | Run the two model pulls above and inspect `docker compose logs --tail=80 ollama` |
-| API is live but a feature fails | Inspect `/health/warm` and `docker compose logs --tail=80 api`; liveness alone does not establish dependency readiness |
+| API is live but a feature fails | Inspect `/health/warm` and `make logs` |
 | Hosted demo displays a sleep page | Follow [deployment recovery](DEPLOYMENT.md#readiness-and-incident-recovery) |
 
 ### Run linter
@@ -204,7 +195,7 @@ Before opening a PR to `develop`:
 - [ ] All commits follow conventional commit format
 - [ ] `ruff check backend/ frontend/` passes with zero errors
 - [ ] `ruff format --check backend/ frontend/` passes
-- [ ] Appropriate backend/frontend regression tests pass; use the documented test-login override for a custom local database
+- [ ] Appropriate backend and frontend regression tests pass
 - [ ] `make test-probes` and `make docs-check` pass
 - [ ] Product/API/configuration docs reflect changed behavior; historical changelog remains dated
 - [ ] No secrets, credentials, or internal identifiers committed

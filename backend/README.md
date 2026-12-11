@@ -33,16 +33,17 @@ Follow the root setup guide before starting containers. Run commands from the
 repository root:
 
 ```bash
-docker compose --env-file backend/.env up --build -d
+make config
+make up
+make test
 make test-frontend
 make test-probes
 make docs-check
 make evals
 ```
 
-For backend tests, follow **Run tests** in the setup guide: `make test` assumes the
-published Compose test credentials; a custom local database needs the documented
-login override. Fixtures recreate `careerhub_test`, never application records.
+`make test` uses the dedicated Compose test database. Fixtures recreate
+`careerhub_test` on the `test-db` service using fixed local test credentials.
 
 ## Find the implementation
 
