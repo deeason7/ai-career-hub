@@ -24,7 +24,7 @@ A second URL or a successful health response does not deliver that benefit.
 | Résumé upload and selection | Available | Not implemented |
 | Job match and interview preparation | Available | Not implemented |
 | Saved letters, QA, revisions and PDF | Available | Not implemented |
-| Quick Apply analysis | Available; transient draft | Not implemented |
+| Quick Apply analysis | Available in the hosted demo. The local candidate adds saved drafts and linked tracker entries. | Not implemented |
 
 These are implementation boundaries, not a fresh full-browser certification.
 The backend remains on Hugging Face, so Vercel alone cannot resolve backend or

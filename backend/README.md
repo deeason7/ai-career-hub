@@ -54,11 +54,12 @@ make evals
 | Application records and revisions | `app/models/`, `migrations/` |
 | Drafting and structured model output | `app/services/cover_letter.py`, `app/services/llm_client.py` |
 | Fit feedback and retrieval | `app/services/ats_scorer.py`, `app/services/embedding_service.py` |
-| Quick Apply and progress | `app/services/agent_graph.py`, `app/services/task_state.py` |
+| Quick Apply, saved applications, and progress | `app/services/agent_graph.py`, `app/services/saved_application.py`, `app/services/task_state.py` |
 | Regression tests and scoring quality | `tests/`, `evals/` |
 
-Quick Apply currently returns a transient draft. The saved-letter route owns its
-QA, revisions, PDF, and tracker handoff; these are separate workflows today.
+The local release candidate adds opt-in Quick Apply persistence. The saved draft
+opens through the existing cover-letter routes. The tracker entry preserves the
+source URL. [API contract](../docs/API.md)
 
 ## Check health at the right level
 

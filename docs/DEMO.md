@@ -57,10 +57,18 @@ more than matching a particular score or generated sentence.
 ## Explore Quick Apply separately
 
 A public job URL starts research, analysis, a draft, and interview preparation.
-Some job sites block fetching; use a pasted posting in Job Match and Cover Letter
-when that happens. Quick Apply currently produces a transient draft and does not
-save it into the review, revision, PDF, or tracker workflow. That connection is
-[planned work](REFACTORING_PLAN.md#1-connect-quick-apply-to-a-saved-application).
+In the hosted demo, use the saved-letter walkthrough above for review, PDF export,
+and tracking. Some job sites block fetching. Paste the posting into Job Match
+and Cover Letter if that happens.
+
+On a local build of the release candidate, select a résumé, enter a public job
+URL, and choose **Analyze and save draft**. Check the posting the app read and
+review any partial results. When the draft is saved, choose **Open saved cover
+letter** to review its claims, request a refinement, and export a PDF. Tracker
+holds a linked wishlist entry with the source URL. QA feedback may be unavailable,
+so check the saved text against the résumé. If saving fails, you can download the
+generated draft as TXT and retry with the same URL and résumé in the session.
+Open Cover Letter or Tracker after a reload to find saved work. [Release evidence](PROJECT_STATUS.md)
 
 ## If something interrupts the demo
 

@@ -2,8 +2,10 @@
 
 AI Career Hub is a production-deployed FastAPI + Streamlit application that turns a resume and a job
 posting into fit guidance, a reviewable cover letter, interview preparation and application tracking.
-Quick Apply assembles analysis and a transient draft from a URL; the saved-letter workflow separately
-provides model QA, revisions, PDF export and automatic tracker creation. These paths are not yet unified.
+Quick Apply assembles analysis and a draft from a URL. In the local release candidate,
+the Streamlit client requests a saved cover letter and linked tracker entry. The
+application service writes both records in one transaction and reuses the letter
+review, revision, and PDF flows. [Deployment evidence](PROJECT_STATUS.md)
 
 This document covers the system topology, the request models (synchronous and async), the agentic
 pipeline, the dual-path LLM design, the retrieval layer, and the data model. For the "why" behind the

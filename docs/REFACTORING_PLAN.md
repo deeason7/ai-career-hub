@@ -3,17 +3,17 @@
 [Product brief](PRODUCT.md) · [Cleanup checkpoint](CHECKPOINT.md) · [Current evidence](PROJECT_STATUS.md)
 
 The product helps a candidate decide whether a role fits, prepare application
-material they can review, and follow up on applications. The next phase should
-make those three outcomes work as one journey. This is a plan after the housekeeping
-checkpoint; the features below are not represented as shipped.
+material they can review, and follow up on applications. This plan connects those
+three outcomes and records the progress of the local release candidate. See the
+status page for deployment evidence. [Project status](PROJECT_STATUS.md)
 
 ## Product narrative
 
 | Outcome | What the product does today | Next improvement |
 |---|---|---|
 | Decide where to apply | Compares a resume with a posting, explains fit signals and skill gaps | Keep the source posting and evidence attached to the application |
-| Prepare an application | Generates a letter; the saved-letter path adds QA, revisions and PDF export | Bring Quick Apply into that same saved and reviewable workflow |
-| Follow through | Tracks application status, notes and deadlines | Carry the reviewed application into the tracker without re-entry |
+| Prepare an application | Generates a letter with QA, revisions and PDF export | Verify the candidate Quick Apply handoff to the saved-letter workflow |
+| Follow through | Tracks application status, notes and deadlines | Verify that saved Quick Apply drafts create linked tracker entries |
 
 The portfolio story should follow this sequence. Technology explains **how** the
 outcome was delivered; it does not substitute for evidence that the outcome improved.
@@ -56,11 +56,12 @@ engineering check, not acceptance of that user journey.
 **User value:** a candidate can return to the application, review its claims, revise
 it and track it without copying a transient draft into a different tool.
 
-Extract a shared application service from the saved-letter route. Have Quick Apply
-call that service and return stable letter/application identifiers. Reuse the existing
-QA, revision, PDF and tracker services rather than constructing a second implementation.
-Keep job URL, extracted posting and fit results associated with the saved application.
-Decide any required schema/migration separately, with a rollback and data migration plan.
+The local release candidate saves the extracted posting, fit score, and generated
+draft with a linked wishlist entry and the public job URL. It uses the existing
+QA, revision, and PDF flows. A retry with the same request ID reuses the saved
+letter and tracker IDs. After a reload, users can open the saved records in Cover
+Letter and Tracker. Pasted postings go through the manual flow. Persisting the
+full fit breakdown and interview results remains open. [API contract](API.md)
 
 Acceptance:
 
@@ -79,10 +80,11 @@ time using the same scripted tasks before and after the change.
 **User value:** candidates know whether work is running, finished or needs a retry,
 and do not mistake old content for a newly refined letter.
 
-Introduce an explicit refinement lifecycle with persisted failure information. Align
-client polling around a documented status contract while preserving compatibility
-where necessary. Define timeouts, interruption handling, retry and idempotency before
-choosing a durable worker system; a new queue dependency is not automatically required.
+New revisions start with empty draft text in the local release candidate. The
+client polls for a bounded time and activation requires a completed draft. A
+retry with the same request ID reuses the revision. An explicit stored failure
+state, reconciliation of legacy placeholders, and recovery after a worker
+interruption remain open. [API contract](API.md)
 
 Acceptance: generation/refinement success, provider limits, process interruption,
 expired task state and retry all produce bounded, actionable UI states. A placeholder
@@ -96,11 +98,11 @@ Measure failed/stuck run frequency, recovery success and time to a useful error 
 **User value:** deleting or expiring an application removes its associated personal
 material consistently and retrieval cannot resurrect stale document text.
 
-Create a deletion service covering relational records and vectors, with retryable
-cleanup records if one store is unavailable. Give resume, letter and job-description
-chunks distinct source identities. Address the existing shared-source-ID overwrite
-in letter/job-description indexing. Preserve tracker history deliberately when a
-letter is removed, with clear UI wording about what remains.
+The local release candidate scopes vector replacement to the owner, source ID,
+and source type. New letter indexing and posting indexing retain both sets of
+chunks. Reindexing from saved records is needed to recover previously overwritten
+chunks. The remaining deletion service should cover relational records and vectors,
+retry cleanup after store outages, and keep tracker history when a letter is removed.
 
 Acceptance: explicit deletion and scheduled expiry remove all intended source chunks;
 vector outage/retry is recoverable; repeated cleanup is safe; reindex does not recreate

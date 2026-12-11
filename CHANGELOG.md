@@ -17,11 +17,14 @@ existing 4.4.3 version. The entries here include changes awaiting a release vers
 - Explain the actual demo and diagnostic-only Vercel preview; update deployment, API, security and evaluation references with December 4 evidence.
 
 ### Added
+- Save Quick Apply drafts and linked wishlist entries in one transaction. Retries of a saved request recover the existing records.
 - Added the protected Next.js preview, same-origin session and tracker routes, bounded API wake retries and a two-account browser integration check. [PR #217](https://github.com/deeason7/ai-career-hub/pull/217)
 - Added independent API and Streamlit runtime checks and explicit manual cleanup controls. [PR #218](https://github.com/deeason7/ai-career-hub/pull/218)
 - Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
 
 ### Fixed
+- Keep unfinished refinements out of draft activation and branching. Accept a retry key to prevent duplicate revisions when the initial response is lost.
+- Index cover letters and job descriptions under distinct vector identities and preserve those identities when updating one document.
 - Clear account-specific Streamlit state before signing in as a different user.
 - Select résumés by ID, preserve the posting and résumé from Job Match when opening Cover Letter, and restrict generation retrieval to the selected résumé.
 - Accept valid UTF-8 résumé text and pass the résumé contents to the fallback parser.

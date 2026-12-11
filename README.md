@@ -51,10 +51,12 @@ savings and hiring improvements have not yet been measured.
 The [guided demo](docs/DEMO.md) includes downloads, a refinement prompt, expected
 results, and recovery tips. You can explore without uploading your own résumé.
 
-**Quick Apply is a separate path today.** A public job URL starts research, fit
-analysis, drafting, and interview preparation. Its draft is not yet connected
-to saved-letter review, revisions, PDF export, or automatic tracking. Use the
-workflow above for a saved application. Some job sites also block URL fetching.
+Quick Apply starts research, fit analysis, drafting, and interview preparation
+from a public job URL. For the hosted demo, use the steps above to review, export,
+and track a saved letter. The local release candidate adds an **Analyze and save
+draft** action that creates a saved cover letter and a linked wishlist entry.
+The pasted-posting workflow remains available if a job site blocks fetching.
+[Quick Apply walkthrough](docs/DEMO.md#explore-quick-apply-separately)
 
 ## What works today
 

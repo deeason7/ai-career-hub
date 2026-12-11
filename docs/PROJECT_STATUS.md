@@ -51,6 +51,14 @@ Registration, résumé upload, analysis, saved-letter review/refinement and PDF 
 still need frontend parity before promotion. See the [preview scope](../web/README.md)
 and [operating plan](VERCEL_IMPLEMENTATION_PLAN.md).
 
+### Local release candidate
+
+The candidate connects URL-based Quick Apply to a saved draft and a linked
+tracker record. Cover Letter opens the saved draft for review, refinement, and
+PDF export. Pasted postings use the manual flow. This candidate still needs the
+full PostgreSQL suite, the hosted Linux image gates, and a protected-preview
+browser run before promotion. [Acceptance checks](REFACTORING_PLAN.md#1-connect-quick-apply-to-a-saved-application)
+
 ### Latest verification
 
 | Check | Result | Scope |
@@ -177,10 +185,9 @@ with any reported measurement.
 - Human calibration of the cover-letter judge and claim-level groundedness.
 - The structure-scoring channel across varied résumé layouts; the current corpus
   deliberately holds structure constant.
-- A saved application flow starting in Quick Apply. Its draft currently remains
-  separate from saved-letter QA, revisions, export, and automatic tracking.
-- Reliable persisted failure states for refinements; background failure can leave
-  an old-text placeholder with no QA result.
+- The candidate's saved Quick Apply workflow in a hosted browser.
+- Reliable persisted failure states for refinements and reconciliation of legacy
+  old-text placeholders.
 - Complete tracker editing in Streamlit. Existing entries expose status/deadline
   updates; company, role and note fields are editable through the API but not that UI.
 
