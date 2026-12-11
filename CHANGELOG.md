@@ -7,12 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Release bookkeeping, December 4, 2026:** the implementation entries below were
-merged into `main` through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224).
-The backend deployed successfully, but the version remains 4.4.3 and no new tag
-was created. This section means “not yet assigned a new release version,” not
-“all absent from production.” Vercel promotion and full feature parity remain
-unfinished. [Deployment evidence](docs/PROJECT_STATUS.md)
+The December 4 checkpoint reached `main` through
+[PR #224](https://github.com/deeason7/ai-career-hub/pull/224) and deployed with the
+existing 4.4.3 version. The entries here include changes awaiting a release version.
+[Deployment evidence](docs/PROJECT_STATUS.md)
 
 ### Documentation checkpoint
 - Add a fictional-candidate walkthrough with downloadable sample inputs, a review prompt, expected results and recovery guidance.
@@ -24,6 +22,13 @@ unfinished. [Deployment evidence](docs/PROJECT_STATUS.md)
 - Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
 
 ### Fixed
+- Clear account-specific Streamlit state before signing in as a different user.
+- Select résumés by ID, preserve the posting and résumé from Job Match when opening Cover Letter, and restrict generation retrieval to the selected résumé.
+- Accept valid UTF-8 résumé text and pass the résumé contents to the fallback parser.
+- Preserve posting lines through ATS scoring and normalize weighted keyword coverage so missing skills cannot produce a perfect keyword score.
+- Paginate Streamlit tracker and saved-letter history. Make saved-letter previews read-only and export the displayed active text. Validate tracker updates and stamp applied dates on the API.
+- Verify the mirrored backend tree and current Alembic schema during API deployment. Report Streamlit availability in a separate check.
+- Update Transformers to 5.10.1 after PyPI yanked 5.10.0.
 - Update LangGraph to 1.2.14 and its SDK to 0.4.6 for upstream authorization-filter and remote-streaming path fixes; verify graph/task regressions, installed production versions and offline scoring in Docker.
 - Update PyJWT to 2.15.0 so deeply nested token headers are rejected through the normal invalid-credential path; add access/refresh and HTTP rejection regressions, verified in the full PostgreSQL-backed Docker suite.
 - Frontend API-configuration smoke tests load an isolated module so cached imports cannot make results depend on test order or the configured host URL.

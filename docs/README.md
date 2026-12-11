@@ -8,9 +8,9 @@ New here? [Try the guided demo](DEMO.md) with a fictional résumé and posting.
 It includes downloads, a refinement prompt, expected results, and recovery tips. For a local workspace, start with
 [setup and troubleshooting](../CONTRIBUTING.md#running-locally).
 
-Each topic below has one primary guide. The status and checkpoint pages distinguish
-deployed source, tagged releases, isolated tests and unfinished work; the changelog
-preserves history. Deployment evidence was reviewed on **December 4, 2026**.
+Each topic below has one primary guide. The status page records serving evidence,
+tagged releases and isolated tests. The changelog preserves release history.
+Deployment evidence includes observations through **December 10, 2026**.
 
 ## Understand the product
 

@@ -202,14 +202,17 @@ Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 The response includes `web_proxy`: `ok` when a valid signed client proof
 was verified, otherwise `unverified`. This signal is required by the Vercel
 production readiness gate; it does not replace authentication or datastore checks.
+Production Hugging Face builds stamped by Pipeline also report `source_tree`, the Git tree
+ID of the mirrored `backend/` directory. Clients can omit that expectation for
+local builds and routine monitoring.
 
-Deep warm-up probe. **No auth.** · Rate limit: 30/min. Touches Postgres (`SELECT 1`), Redis (`PING`), the configured vector store, and the shared sentence-transformers encoder. The semantic check performs inference and validates its 384-dimensional output. Blocking vector/model work runs outside the request event loop. Returns `200` with per-dependency status; monitors must inspect the body, since HTTP success alone does not establish readiness.
+Deep warm-up probe. **No auth.** · Rate limit: 30/min. Checks PostgreSQL, Redis (`PING`), the configured vector store, and the shared sentence-transformers encoder. PostgreSQL readiness requires the running build's exact Alembic heads in production and a `SELECT 1` in development. The semantic check performs inference and validates its 384-dimensional output. Blocking vector/model work runs outside the request event loop. The response is `200` with a status for each dependency, so monitors must inspect the body.
 
 ```json
 { "api": "ok", "db": { "status": "ok", "detail": null }, "redis": { "status": "ok", "detail": null }, "vector": { "backend": "qdrant", "status": "ok", "detail": null }, "semantic": { "status": "ok", "model": "all-MiniLM-L6-v2", "detail": null }, "ts": 1751457600 }
 ```
 
-`db.status`, `vector.status`, and `semantic.status` are `ok` | `down`; Redis also permits `disabled` when unconfigured. Dependency failures expose only exception class names in dependency `detail` fields; detailed diagnostics remain in server logs. The December 4 deployment includes `semantic`; earlier builds also labeled v4.4.3 omitted it. Its absence means semantic readiness has not been verified.
+`db.status`, `vector.status`, and `semantic.status` are `ok` | `down`. Redis also permits `disabled` when unconfigured. Failure details contain sanitized error codes or exception class names. `SchemaRevisionMismatch` indicates the database has to reach the build's migration heads before it is ready. The December 4 deployment includes `semantic`. Earlier builds also labeled v4.4.3 omitted it, leaving semantic readiness unverified.
 
 ATS results retain their actual weights in `breakdown`, including Quick Apply results. A model failure uses semantic/keyword/structure weights of `0/0.8/0.2`; successful inference, including a legitimate zero similarity, uses `0.5/0.3/0.2`. Reduced scores are not directly comparable to full scores.
 
@@ -435,10 +438,13 @@ Create an application entry. **Auth required.**
   "deadline": "2026-06-30 (optional)"
 }
 ```
-`status` defaults to `wishlist`. → `201` · `JobApplicationRead`.
+`status` defaults to `wishlist`. For an entry created as `applied`, the server sets
+`applied_at` when no date is supplied. → `201` · `JobApplicationRead`.
 
 #### `GET /jobs/`
-List applications. **Auth required.** → `200` · `list[JobApplicationRead]`.
+List applications, newest first. **Auth required.** Optional query parameters are
+`status_filter`, `skip` (default `0`), and `limit` (default `20`, maximum `100`).
+→ `200` · `list[JobApplicationRead]`.
 
 #### `GET /jobs/stats`
 Aggregate counts by status for the dashboard. **Auth required.** → `200`.
@@ -449,7 +455,13 @@ Partial update (any subset of fields). **Auth required.**
 **Body** (`JobApplicationUpdate`) — all fields optional: `company`, `role`,
 `job_url`, `status`, `notes`, `applied_at`, `deadline`.
 
-→ `200` · `JobApplicationRead` · `404`.
+`company`, `role`, and `status` require valid nonempty values when supplied.
+Send `null` to clear `job_url`, `notes`, `applied_at`, or `deadline`. When an
+entry first moves to `applied` with no saved or supplied application date, the
+server sets `applied_at`. Subsequent updates keep the stored date unless a new
+value is supplied.
+
+→ `200` · `JobApplicationRead` · `404` · `422`.
 
 #### `DELETE /jobs/{app_id}`
 Delete an application. **Auth required.** → `204`.
