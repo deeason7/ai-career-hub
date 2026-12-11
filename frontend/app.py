@@ -13,7 +13,7 @@ import tour
 import ui
 from api_client import API_URL, current_user
 from auth import page_auth
-from session import cookie_get, cookie_remove
+from session import bind_account, cookie_get, cookie_remove, end_session
 from views.agent import page_agent
 from views.cover_letter import page_cover_letter
 from views.dashboard import page_dashboard
@@ -62,18 +62,6 @@ st.html(
     "</style>"
 )
 
-# ─── Session State Init ───────────────────────────────────────────────────────
-for key in ["token", "user", "refresh_token"]:
-    if key not in st.session_state:
-        st.session_state[key] = None
-if "disclaimer_accepted" not in st.session_state:
-    st.session_state["disclaimer_accepted"] = False
-if "disclaimer_never_show" not in st.session_state:
-    st.session_state["disclaimer_never_show"] = False
-if "active_cl_id" not in st.session_state:
-    st.session_state["active_cl_id"] = None
-
-
 # ─── Disclaimer Modal ────────────────────────────────────────────────────────
 
 
@@ -113,26 +101,18 @@ def show_disclaimer_modal():
 
 
 def _logout():
-    cookie_remove(cookie_manager, "auth_token")
+    token = st.session_state.get("token")
+    refresh_token = st.session_state.get("refresh_token")
+    end_session(st.session_state)
     try:
-        _headers = {}
-        if st.session_state.token:
-            _headers["Authorization"] = f"Bearer {st.session_state.token}"
-        # Send the refresh token so the backend revokes it server-side.
-        _cookies = {}
-        if st.session_state.get("refresh_token"):
-            _cookies["refresh_token"] = st.session_state["refresh_token"]
         requests.post(
             f"{API_URL}/auth/logout",
-            headers=_headers,
-            cookies=_cookies,
+            headers={"Authorization": f"Bearer {token}"} if token else {},
+            cookies={"refresh_token": refresh_token} if refresh_token else {},
             timeout=3,
         )
-    except Exception:
+    except requests.RequestException:
         pass
-    st.session_state.token = None
-    st.session_state.user = None
-    st.session_state.refresh_token = None
     st.rerun()
 
 
@@ -143,11 +123,20 @@ def _logout():
 # Bounded, so a genuinely signed-out visitor still sees login within ~1.5s.
 _RESTORE_TRIES = 5
 
-if not st.session_state.token or not st.session_state.user:
-    _cookie_token = st.session_state.token or cookie_get(cookie_manager, "auth_token")
-    if _cookie_token:
+if st.session_state.pop("_remove_auth_cookie", False):
+    cookie_remove(cookie_manager, "auth_token")
+
+if not st.session_state.get("user") or not st.session_state.get("token"):
+    _token = st.session_state.get("token")
+    _ignore_cookie = st.session_state.get("_ignore_auth_cookie")
+    if not _token and not _ignore_cookie:
+        _token = cookie_get(cookie_manager, "auth_token")
+        if _token:
+            # The browser cookie restores an access token only. It may belong to another account.
+            st.session_state.pop("refresh_token", None)
+    if _token:
         st.session_state["_restore_tries"] = _RESTORE_TRIES  # settled
-        st.session_state.token = _cookie_token
+        st.session_state["token"] = _token
         try:
             _me = current_user()
         except requests.RequestException as exc:
@@ -157,13 +146,11 @@ if not st.session_state.token or not st.session_state.user:
                 st.rerun()
             st.stop()
         if _me:
-            st.session_state.user = _me
+            bind_account(st.session_state, _me)
         else:
-            cookie_remove(cookie_manager, "auth_token")
-            st.session_state.token = None
-            st.session_state.user = None
-            st.session_state.refresh_token = None
-    else:
+            end_session(st.session_state)
+            st.rerun()
+    elif not _ignore_cookie:
         _tries = st.session_state.get("_restore_tries", 0)
         if _tries < _RESTORE_TRIES:
             st.session_state["_restore_tries"] = _tries + 1
@@ -172,7 +159,7 @@ if not st.session_state.token or not st.session_state.user:
             st.rerun()
 
 # ─── Page Routing ────────────────────────────────────────────────────────────
-if not st.session_state.token:
+if not st.session_state.get("token"):
     # Hide the sidebar collapse toggle — no sidebar content for unauthenticated users.
     st.html(
         "<style>"
@@ -184,9 +171,8 @@ if not st.session_state.token:
     )
     page_auth(cookie_manager)
 else:
-    if (
-        not st.session_state["disclaimer_accepted"]
-        and not st.session_state["disclaimer_never_show"]
+    if not st.session_state.get("disclaimer_accepted") and not st.session_state.get(
+        "disclaimer_never_show"
     ):
         show_disclaimer_modal()
 
