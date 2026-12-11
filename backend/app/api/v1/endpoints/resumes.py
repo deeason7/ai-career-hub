@@ -84,12 +84,16 @@ def _is_allowed_file_type(content: bytes) -> bool:
         return True
     if head[:4] == _ZIP_MAGIC:
         return True
-    # Reject known binary signatures before the text heuristic.
+    # Reject known binary signatures before checking whether this is UTF-8 text.
     if any(head.startswith(sig) for sig in _BINARY_SIGNATURES):
         return False
-    # TXT: no null bytes and no high-byte sequences in the first 512 bytes.
-    sample = content[:512]
-    return b"\x00" not in sample and not any(b > 127 for b in sample)
+    if b"\x00" in content:
+        return False
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 @router.post("/upload", response_model=ResumeRead, status_code=status.HTTP_201_CREATED)
@@ -109,7 +113,7 @@ async def upload_resume(
             detail=f"Maximum of {MAX_RESUMES_PER_USER} resumes per user. Delete one first.",
         )
 
-    contents = await file.read()
+    contents = await file.read(MAX_FILE_SIZE_BYTES + 1)
     if len(contents) > MAX_FILE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,

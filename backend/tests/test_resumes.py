@@ -1,10 +1,77 @@
-"""Tests for resume deletion and its background cleanup."""
+"""Tests for resume upload, deletion, and background cleanup."""
 
 import io
 from unittest.mock import patch
 
 import pytest
 from httpx import AsyncClient
+
+from app.api.v1.endpoints import resumes
+from app.services.resume_parser import ParsedResume
+
+
+@pytest.mark.asyncio
+async def test_upload_passes_utf8_resume_text_to_parser(
+    client: AsyncClient, auth_headers: dict, monkeypatch
+):
+    # The first multibyte character straddles the old 512-byte validation window.
+    resume_text = "x" * 511 + "Åsa Núñez\n经历\nDéveloppement Python"
+    content = resume_text.encode("utf-8")
+    monkeypatch.setattr(resumes, "MAX_FILE_SIZE_BYTES", len(content))
+    with (
+        patch(
+            "app.api.v1.endpoints.resumes.parse_resume",
+            return_value=ParsedResume(full_name="Åsa Núñez"),
+        ) as parse_resume,
+        patch("app.api.v1.endpoints.resumes._embed_resume_bg"),
+    ):
+        response = await client.post(
+            "/api/v1/resumes/upload",
+            files={"file": ("resume.txt", content, "text/plain")},
+            data={"name": "UTF-8 résumé"},
+            headers=auth_headers,
+        )
+
+    assert response.status_code == 201
+    parse_resume.assert_called_once_with(resume_text)
+
+
+@pytest.mark.asyncio
+async def test_upload_rejects_a_file_one_byte_over_the_limit(
+    client: AsyncClient, auth_headers: dict, monkeypatch
+):
+    monkeypatch.setattr(resumes, "MAX_FILE_SIZE_BYTES", 4)
+    with patch("app.api.v1.endpoints.resumes.parse_resume") as parse_resume:
+        response = await client.post(
+            "/api/v1/resumes/upload",
+            files={"file": ("resume.txt", b"12345", "text/plain")},
+            data={"name": "Large résumé"},
+            headers=auth_headers,
+        )
+
+    assert response.status_code == 413
+    parse_resume.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "content",
+    [b"x" * 512 + b"\xff", b"x" * 512 + b"\x00", b"GIF89a fake text"],
+    ids=["invalid-utf8", "embedded-nul", "binary-signature"],
+)
+async def test_upload_rejects_non_text_disguised_as_txt(
+    client: AsyncClient, auth_headers: dict, content: bytes
+):
+    with patch("app.api.v1.endpoints.resumes.parse_resume") as parse_resume:
+        response = await client.post(
+            "/api/v1/resumes/upload",
+            files={"file": ("resume.txt", content, "text/plain")},
+            data={"name": "Invalid résumé"},
+            headers=auth_headers,
+        )
+
+    assert response.status_code == 415
+    parse_resume.assert_not_called()
 
 
 @pytest.mark.asyncio

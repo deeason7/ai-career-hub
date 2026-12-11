@@ -1,7 +1,4 @@
-"""
-Real integration tests for the resume parser (ParsedResume schema).
-Tests the service logic and Pydantic model validation — no LLM mocking.
-"""
+"""Tests for the résumé parser, prompt rendering, and output schema."""
 
 from app.services import resume_parser
 from app.services.resume_parser import ParsedResume
@@ -91,9 +88,17 @@ def test_parse_failure_sets_the_marker(monkeypatch):
 def test_successful_parse_carries_no_marker(monkeypatch):
     from langchain_core.runnables import RunnableLambda
 
-    fake_llm = RunnableLambda(lambda _prompt: '{"full_name": "Jane Doe", "skills": ["Python"]}')
-    monkeypatch.setattr(resume_parser, "_build_llm", lambda: fake_llm)
-    parsed = resume_parser.parse_resume("Jane Doe — Python developer")
+    from app.core.config import settings
+
+    text = "Jane Doe — Python developer"
+
+    def fake_llm(prompt):
+        assert f"Resume Text:\n{text}" in prompt.to_string()
+        return '{"full_name": "Jane Doe", "skills": ["Python"]}'
+
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    monkeypatch.setattr(resume_parser, "_build_llm", lambda: RunnableLambda(fake_llm))
+    parsed = resume_parser.parse_resume(text)
     assert parsed.parse_failed is False
     assert parsed.full_name == "Jane Doe"
     assert parsed.skills == ["Python"]
@@ -124,15 +129,20 @@ def test_groq_instructor_failure_falls_back_to_legacy(monkeypatch):
 
     from app.core.config import settings
 
+    text = "Jane Doe — Python developer"
+
     def boom(**_kwargs):
         raise ValueError("schema mismatch")
 
+    def fake_llm(prompt):
+        assert f"Resume Text:\n{text}" in prompt.to_string()
+        return '{"full_name": "Jane Doe"}'
+
     monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
     monkeypatch.setattr("app.services.llm_client.call_structured", boom)
-    fake_llm = RunnableLambda(lambda _prompt: '{"full_name": "Jane Doe"}')
-    monkeypatch.setattr(resume_parser, "_build_llm", lambda: fake_llm)
+    monkeypatch.setattr(resume_parser, "_build_llm", lambda: RunnableLambda(fake_llm))
 
-    parsed = resume_parser.parse_resume("Jane Doe — Python developer")
+    parsed = resume_parser.parse_resume(text)
 
     assert parsed.parse_failed is False
     assert parsed.full_name == "Jane Doe"
