@@ -20,6 +20,10 @@ _POINT_NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "ai-career-hub/vector-store")
 _store: "VectorStore | None" = None
 
 
+def _chunk_id(source_id: uuid.UUID | str, source_type: str, chunk_index: int) -> str:
+    return f"{source_id}:{source_type}:{chunk_index}"
+
+
 class VectorStore(abc.ABC):
     """Backend-agnostic interface for the RAG vector store."""
 
@@ -51,8 +55,15 @@ class VectorStore(abc.ABC):
         """Return a user's nearest chunks as ranked result dicts."""
 
     @abc.abstractmethod
-    def delete_by_source(self, user_id: uuid.UUID, source_id: uuid.UUID) -> int:
-        """Delete every chunk for a source; return how many were removed."""
+    def delete_by_source(
+        self,
+        user_id: uuid.UUID,
+        source_id: uuid.UUID,
+        *,
+        source_type: str | None = None,
+        keep_chunks: int = 0,
+    ) -> int:
+        """Delete chunks for a source, optionally keeping newly written chunks of one type."""
 
     @abc.abstractmethod
     def count(self, user_id: uuid.UUID) -> int:
@@ -102,12 +113,8 @@ class ChromaVectorStore(VectorStore):
             metadatas=metadatas,
         )
 
-    def query(self, user_id, query_embedding, top_k, source_types=None, *, source_id=None):
-        collection = self._collection(user_id)
-        count = collection.count()
-        if count == 0:
-            return []
-
+    @staticmethod
+    def _source_filter(source_types, source_id):
         filters = []
         if source_types:
             if len(source_types) == 1:
@@ -116,14 +123,20 @@ class ChromaVectorStore(VectorStore):
                 filters.append({"source_type": {"$in": source_types}})
         if source_id is not None:
             filters.append({"source_id": str(source_id)})
-        where_filter = None
-        if filters:
-            where_filter = filters[0] if len(filters) == 1 else {"$and": filters}
+        if not filters:
+            return None
+        return filters[0] if len(filters) == 1 else {"$and": filters}
+
+    def query(self, user_id, query_embedding, top_k, source_types=None, *, source_id=None):
+        collection = self._collection(user_id)
+        count = collection.count()
+        if count == 0:
+            return []
 
         results = collection.query(
             query_embeddings=[query_embedding],
             n_results=min(top_k, count),
-            where=where_filter,
+            where=self._source_filter(source_types, source_id),
             include=["documents", "metadatas", "distances"],
         )
 
@@ -141,10 +154,16 @@ class ChromaVectorStore(VectorStore):
             )
         return items
 
-    def delete_by_source(self, user_id, source_id):
+    def delete_by_source(self, user_id, source_id, *, source_type=None, keep_chunks=0):
         collection = self._collection(user_id)
-        existing = collection.get(where={"source_id": str(source_id)}, include=[])
-        ids = existing["ids"]
+        source_types = None if source_type is None else [source_type]
+        existing = collection.get(where=self._source_filter(source_types, source_id), include=[])
+        retained = (
+            {_chunk_id(source_id, source_type, i) for i in range(keep_chunks)}
+            if source_type is not None
+            else set()
+        )
+        ids = [chunk_id for chunk_id in existing["ids"] if chunk_id not in retained]
         if ids:
             collection.delete(ids=ids)
         return len(ids)
@@ -229,9 +248,13 @@ class QdrantVectorStore(VectorStore):
                     raise
         self._ensured = True
 
-    def _point_id(self, user_id, source_id, chunk_index: int) -> str:
+    def _point_id(self, user_id, source_id, source_type: str, chunk_index: int) -> str:
         """Deterministic point id so re-embedding replaces the same chunk."""
-        return str(uuid.uuid5(_POINT_NAMESPACE, f"{user_id}:{source_id}:{chunk_index}"))
+        return str(
+            uuid.uuid5(
+                _POINT_NAMESPACE, f"{user_id}:{_chunk_id(source_id, source_type, chunk_index)}"
+            )
+        )
 
     def _user_filter(
         self, user_id, source_types: list[str] | None = None, *, source_id: uuid.UUID | None = None
@@ -252,7 +275,9 @@ class QdrantVectorStore(VectorStore):
         m = self._models()
         points = [
             m.PointStruct(
-                id=self._point_id(user_id, meta["source_id"], meta["chunk_index"]),
+                id=self._point_id(
+                    user_id, meta["source_id"], meta["source_type"], meta["chunk_index"]
+                ),
                 vector=embedding,
                 payload={
                     "user_id": str(user_id),
@@ -292,15 +317,16 @@ class QdrantVectorStore(VectorStore):
             )
         return items
 
-    def delete_by_source(self, user_id, source_id):
+    def delete_by_source(self, user_id, source_id, *, source_type=None, keep_chunks=0):
         self._ensure_collection()
         m = self._models()
-        flt = m.Filter(
-            must=[
-                m.FieldCondition(key="user_id", match=m.MatchValue(value=str(user_id))),
-                m.FieldCondition(key="source_id", match=m.MatchValue(value=str(source_id))),
+        source_types = None if source_type is None else [source_type]
+        flt = self._user_filter(user_id, source_types, source_id=source_id)
+        if source_type is not None and keep_chunks:
+            retained = [
+                self._point_id(user_id, source_id, source_type, i) for i in range(keep_chunks)
             ]
-        )
+            flt.must_not = [m.HasIdCondition(has_id=retained)]
         client = self._get_client()
         name = self._name()
         # Qdrant's delete does not report a count, so tally the match beforehand.
@@ -393,8 +419,8 @@ def embed_document(
 ) -> int:
     """Chunk, embed, and upsert a document into the vector store.
 
-    Returns the number of chunks indexed. Replaces existing chunks for
-    the same source_id (idempotent).
+    Returns the number of chunks indexed. Replaces chunks for the same
+    user, source type, and source ID.
     """
     if not text or not text.strip():
         return 0
@@ -403,20 +429,19 @@ def embed_document(
     if not chunks:
         return 0
 
-    store = _get_store()
-    # Remove any existing chunks for this source_id before upserting.
-    store.delete_by_source(user_id, source_id)
-
     model = _get_model()
     embeddings = model.encode(chunks, show_progress_bar=False).tolist()
 
     sid = str(source_id)
-    ids = [f"{sid}_{i}" for i in range(len(chunks))]
+    ids = [_chunk_id(sid, source_type, i) for i in range(len(chunks))]
     metadatas = [
         {"source_type": source_type, "source_id": sid, "chunk_index": i} for i in range(len(chunks))
     ]
 
+    store = _get_store()
     store.upsert(user_id, ids, embeddings, chunks, metadatas)
+    # Prune stale chunks and legacy IDs after the write so a failed upsert cannot erase the source.
+    store.delete_by_source(user_id, source_id, source_type=source_type, keep_chunks=len(chunks))
     logger.info(
         "Embedded %d chunks for %s/%s (user=%s)",
         len(chunks),
