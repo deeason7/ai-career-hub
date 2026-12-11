@@ -25,8 +25,8 @@ class ReleaseTests(unittest.TestCase):
             "INFRASTRUCTURE.md": "> Last updated: 2026-08-22 | Platform version: v4.4.3 | AWS\n",
             "README.md": (
                 "# Product\n\n## Release History\n\n"
-                + release.README_ANCHOR
-                + "\n\n### v4.4.3 — Old release\n- Old summary\n\n## License\nMIT\n"
+                "The complete history is in [CHANGELOG.md](CHANGELOG.md).\n\n"
+                "### v4.4.3 — Old release\n\n- Old summary\n\n## License\nMIT\n"
             ),
         }
         for name, text in self.files.items():
@@ -48,8 +48,9 @@ class ReleaseTests(unittest.TestCase):
         result = self.snapshot()
         self.assertTrue(all(result[name] != before for name, before in self.files.items()))
         self.assertIn("## [4.4.3]\n- History", result["CHANGELOG.md"])
-        self.assertIn("### v4.4.4 — Recovery\n- A useful fix", result["README.md"])
+        self.assertIn("### v4.4.4 — Recovery\n\n- A useful fix", result["README.md"])
         self.assertNotIn("### v4.4.3", result["README.md"])
+        self.assertIn("The complete history is in [CHANGELOG.md](CHANGELOG.md).", result["README.md"])
         self.assertTrue(result["README.md"].startswith("# Product\n"))
         self.assertTrue(result["README.md"].endswith("## License\nMIT\n"))
 
@@ -63,10 +64,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("## [4.4.4]", result["CHANGELOG.md"])
         self.assertIn("## [4.4.3]", result["CHANGELOG.md"])
 
-    def test_missing_readme_anchor_does_not_partially_write_release(self):
+    def test_missing_readme_section_does_not_partially_write_release(self):
         (self.root / "README.md").write_text("# Product\n")
         before = self.snapshot()
-        with self.assertRaisesRegex(SystemExit, "anchor"):
+        with self.assertRaisesRegex(SystemExit, "Release History"):
+            self.run_release()
+        self.assertEqual(self.snapshot(), before)
+
+    def test_readme_with_a_different_release_summary_leaves_files_unchanged(self):
+        path = self.root / "README.md"
+        path.write_text(path.read_text().replace("v4.4.3", "v4.4.2"))
+        before = self.snapshot()
+        with self.assertRaisesRegex(SystemExit, "release summary matching config.py"):
             self.run_release()
         self.assertEqual(self.snapshot(), before)
 

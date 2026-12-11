@@ -7,9 +7,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-README_ANCHOR = (
-    "> The complete, versioned history is maintained in **[CHANGELOG.md](./CHANGELOG.md)**."
-)
+README_HISTORY = "## Release History"
 
 
 def replace_once(text: str, pattern: str, replacement: str, filename: str) -> str:
@@ -81,13 +79,24 @@ def prepare_release(root: Path, version: str, title: str, date: str, highlights:
         )
 
     readme = original["README.md"]
-    if readme.count(README_ANCHOR) != 1:
-        raise ValueError("README.md: expected one release-history anchor line")
-    start = readme.index(README_ANCHOR) + len(README_ANCHOR)
-    next_section = re.search(r"^## ", readme[start:], re.M)
+    history_sections = list(re.finditer(rf"^{re.escape(README_HISTORY)}$", readme, re.M))
+    if len(history_sections) != 1:
+        raise ValueError("README.md: expected one Release History section")
+    start = history_sections[0].end()
+    next_section = re.search(r"^#{1,2} ", readme[start:], re.M)
     end = start + next_section.start() if next_section else len(readme)
-    block = f"### v{version} — {title.strip()}\n" + "\n".join(bullets)
-    updated["README.md"] = readme[:start] + f"\n\n{block}\n\n" + readme[end:]
+    history = readme[start:end]
+    release_blocks = list(re.finditer(r"^### v(\d+\.\d+\.\d+)\b[^\n]*$", history, re.M))
+    if len(release_blocks) != 1 or release_blocks[0][1] != current.group(1):
+        raise ValueError("README.md: expected one release summary matching config.py")
+    release_start = release_blocks[0].start()
+    release_end = release_blocks[0].end()
+    next_heading = re.search(r"^### ", history[release_end:], re.M)
+    release_end = release_end + next_heading.start() if next_heading else len(history)
+    block = f"### v{version} — {title.strip()}\n\n" + "\n".join(bullets)
+    updated["README.md"] = (
+        readme[: start + release_start] + f"{block}\n\n" + readme[start + release_end :]
+    )
     return {root / name: text for name, text in updated.items()}
 
 

@@ -1,12 +1,8 @@
 name: Release
 
-# A release is a five-file hygiene commit (config.py, docs/API.md, CHANGELOG.md,
-# README.md, INFRASTRUCTURE.md) followed by a develop→main PR — and a tag that
-# must only exist once that PR has merged. Done by hand this invites the two
-# classic mistakes: a missed version carrier and a tag pushed at the wrong
-# commit. This workflow owns both halves: dispatch it with a version + title to
-# get the release branch and PR, and the tag + GitHub release cut themselves on
-# the next main push whose version has no tag yet (any other push is skipped).
+# Dispatch to prepare a release branch and PR. After the version reaches main,
+# tag the main commit that introduced it and publish its GitHub release.
+# The Pipeline workflow verifies the production rollout separately.
 
 on:
   workflow_dispatch:
@@ -71,15 +67,17 @@ jobs:
         run: |
           gh pr create --base develop --head "chore/release-$VERSION" \
             --title "chore(release): $VERSION" \
-            --body "Release hygiene for $VERSION — version bump across the five carriers plus the finalized CHANGELOG section. Merge this, then open develop→main to ship; the tag and GitHub release follow on their own."
+            --body "Update the five version markers and release notes for $VERSION. Merge this, then open a PR from develop into main. The Release workflow publishes the source tag, and Pipeline verifies the production rollout separately."
 
-      - name: Kick CI on the branch
-        # PRs opened with the workflow token don't trigger the pipeline by
-        # themselves; a dispatch on the same head SHA produces the required checks.
+      - name: Run required checks on the release branch
+        # PR checks triggered by the workflow token may wait for approval.
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
-        run: gh workflow run Pipeline --ref "chore/release-$VERSION"
+        run: |
+          branch="chore/release-$VERSION"
+          gh workflow run pipeline.yml --ref "$branch"
+          gh workflow run vercel-web.yml --ref "$branch"
 
   tag:
     name: Tag + GitHub release
@@ -92,31 +90,68 @@ jobs:
       group: release-tag
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: Tag main's version if it isn't tagged yet
+      - name: Publish the GitHub source release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          version=$(sed -n 's/.*VERSION: str = "\([^"]*\)".*/\1/p' backend/app/core/config.py)
-          if [ -z "$version" ]; then
-            echo "::error::could not read VERSION from config.py"
+          version_file=backend/app/core/config.py
+          version=$(sed -n 's/^[[:blank:]]*VERSION: str = "\([^"]*\)"$/\1/p' "$version_file")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not read a release version from config.py"
             exit 1
           fi
-          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null 2>&1; then
-            echo "v$version is already tagged — docs/ops merge, nothing to do"
-            exit 0
+          tag="v$version"
+          tag_ref="refs/tags/$tag"
+          # Later pushes with the same version must still use its original main commit.
+          release_commit=$(git log --first-parent -1 --format=%H \
+            -S "VERSION: str = \"$version\"" HEAD -- "$version_file")
+          if [ -z "$release_commit" ]; then
+            echo "::error::Could not find the main commit introducing $tag"
+            exit 1
           fi
-          title=$(sed -n "s/^### v$version — //p" README.md | head -1)
+          remote_tags=$(git ls-remote --tags origin "$tag_ref" "$tag_ref^{}")
+          remote_commit=$(awk -v ref="$tag_ref" '
+            $2 == ref { direct = $1 }
+            $2 == ref "^{}" { peeled = $1 }
+            END { print peeled ? peeled : direct }
+          ' <<< "$remote_tags")
+          if [ -n "$remote_commit" ] && [ "$remote_commit" != "$release_commit" ]; then
+            echo "::error::$tag already points to $remote_commit. Expected $release_commit."
+            exit 1
+          fi
+          if response=$(gh api --include "repos/{owner}/{repo}/releases/tags/$tag"); then
+            if [ -z "$remote_commit" ]; then
+              echo "::error::$tag has a GitHub release but no remote tag"
+              exit 1
+            fi
+            echo "$tag is already published for $release_commit"
+            exit 0
+          elif [[ ! "$response" =~ ^HTTP/[^[:space:]]+[[:space:]]+404([[:space:]]|$) ]]; then
+            echo "::error::Could not verify the GitHub release for $tag"
+            exit 1
+          fi
+          title=$(git show "$release_commit:README.md" | awk -v prefix="### $tag — " '
+            !found && index($0, prefix) == 1 { print substr($0, length(prefix) + 1); found = 1 }
+          ')
           [ -n "$title" ] || title="Release $version"
-          # Release notes = that version's CHANGELOG section, verbatim.
-          awk -v v="$version" '
-            $0 ~ "^## \\[" v "\\]" { hit = 1; next }
-            hit && /^## \[/ { exit }
+          git show "$release_commit:CHANGELOG.md" | awk -v heading="## [$version]" '
+            index($0, heading) == 1 { hit = 1; next }
+            /^## \[/ { hit = 0 }
             hit { print }
-          ' CHANGELOG.md > notes.md
-          git config user.name "${{ github.actor }}"
-          git config user.email "${{ github.actor }}@users.noreply.github.com"
-          git tag -a "v$version" -m "v$version — $title"
-          git push origin "v$version"
-          gh release create "v$version" --title "v$version — $title" \
+          ' > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::Missing changelog notes for $tag"
+            exit 1
+          fi
+          if [ -z "$remote_commit" ]; then
+            git config user.name "$GITHUB_ACTOR"
+            git config user.email "$GITHUB_ACTOR@users.noreply.github.com"
+            git tag -a "$tag" -m "$tag — $title" "$release_commit"
+            git push origin "$tag_ref"
+          fi
+          gh release create "$tag" --title "$tag — $title" \
             --notes-file notes.md --verify-tag
