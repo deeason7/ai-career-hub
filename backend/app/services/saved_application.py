@@ -13,7 +13,7 @@ from app.models.cover_letter import CoverLetter
 from app.models.job_application import JobApplication
 from app.models.resume import Resume
 from app.models.user import User
-from app.services.lifecycle import set_cover_letter_expiry
+from app.services.lifecycle import index_document_embeddings, set_cover_letter_expiry
 from app.services.qa_service import review_cover_letter
 
 logger = logging.getLogger(__name__)
@@ -206,10 +206,13 @@ def index_cover_letter(
     job_description: str,
 ) -> None:
     """Index the generated cover letter and its posting."""
-    from app.services.embedding_service import embed_document  # noqa: PLC0415
-
     try:
-        embed_document(user_id, "cover_letter", cover_letter_id, generated_text)
-        embed_document(user_id, "job_description", cover_letter_id, job_description)
+        index_document_embeddings(
+            sync_engine,
+            CoverLetter,
+            user_id,
+            cover_letter_id,
+            {"cover_letter": generated_text, "job_description": job_description},
+        )
     except Exception as exc:
         logger.warning("Cover letter indexing failed: %s", type(exc).__name__)

@@ -88,7 +88,7 @@ async def test_delete_resume_returns_204_and_queues_cleanup(
     assert upload.status_code == 201
     resume_id = upload.json()["id"]
 
-    with patch("app.api.v1.endpoints.resumes._delete_embeddings_bg") as mock_cleanup:
+    with patch("app.api.v1.endpoints.resumes.delete_document_embeddings") as mock_cleanup:
         resp = await client.delete(f"/api/v1/resumes/{resume_id}", headers=auth_headers)
 
     assert resp.status_code == 204
@@ -112,8 +112,9 @@ async def test_delete_resume_cascades_to_cover_letters(
 
     resume_id = uuid.UUID(active_resume)
     with Session(sync_engine) as session:
+        owner_id = session.get(Resume, resume_id).user_id
         letter = CoverLetter(
-            user_id=session.get(Resume, resume_id).user_id,
+            user_id=owner_id,
             resume_id=resume_id,
             job_description="attached to the resume under test",
             expires_at=datetime.now(UTC) + timedelta(days=15),
@@ -122,9 +123,20 @@ async def test_delete_resume_cascades_to_cover_letters(
         session.commit()
         letter_id = letter.id
 
-    with patch("app.api.v1.endpoints.resumes._delete_embeddings_bg"):
+    def check_delete_committed(user_id, source_ids):
+        assert set(source_ids) == {resume_id, letter_id}
+        assert user_id == owner_id
+        with Session(sync_engine) as session:
+            assert session.get(Resume, resume_id) is None
+            assert session.get(CoverLetter, letter_id) is None
+
+    with patch(
+        "app.api.v1.endpoints.resumes.delete_document_embeddings",
+        side_effect=check_delete_committed,
+    ) as cleanup:
         resp = await client.delete(f"/api/v1/resumes/{resume_id}", headers=auth_headers)
 
     assert resp.status_code == 204
+    cleanup.assert_called_once()
     with Session(sync_engine) as session:
         assert session.get(CoverLetter, letter_id) is None

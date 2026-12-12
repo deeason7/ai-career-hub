@@ -51,6 +51,7 @@ class VectorStore(abc.ABC):
         source_types: list[str] | None = None,
         *,
         source_id: uuid.UUID | None = None,
+        owned_sources: dict[str, set[str]] | None = None,
     ) -> list[dict]:
         """Return a user's nearest chunks as ranked result dicts."""
 
@@ -70,7 +71,9 @@ class VectorStore(abc.ABC):
         """Return the total chunk count for a user."""
 
     @abc.abstractmethod
-    def stats(self, user_id: uuid.UUID) -> dict:
+    def stats(
+        self, user_id: uuid.UUID, *, owned_sources: dict[str, set[str]] | None = None
+    ) -> dict:
         """Return chunk totals grouped by source_type for a user."""
 
     @abc.abstractmethod
@@ -114,7 +117,7 @@ class ChromaVectorStore(VectorStore):
         )
 
     @staticmethod
-    def _source_filter(source_types, source_id):
+    def _source_filter(source_types, source_id, owned_sources=None):
         filters = []
         if source_types:
             if len(source_types) == 1:
@@ -123,11 +126,29 @@ class ChromaVectorStore(VectorStore):
                 filters.append({"source_type": {"$in": source_types}})
         if source_id is not None:
             filters.append({"source_id": str(source_id)})
+        if owned_sources:
+            sources = [
+                {"$and": [{"source_type": kind}, {"source_id": {"$in": sorted(ids)}}]}
+                for kind, ids in owned_sources.items()
+                if ids
+            ]
+            filters.append(sources[0] if len(sources) == 1 else {"$or": sources})
         if not filters:
             return None
         return filters[0] if len(filters) == 1 else {"$and": filters}
 
-    def query(self, user_id, query_embedding, top_k, source_types=None, *, source_id=None):
+    def query(
+        self,
+        user_id,
+        query_embedding,
+        top_k,
+        source_types=None,
+        *,
+        source_id=None,
+        owned_sources=None,
+    ):
+        if owned_sources is not None and not any(owned_sources.values()):
+            return []
         collection = self._collection(user_id)
         count = collection.count()
         if count == 0:
@@ -136,7 +157,7 @@ class ChromaVectorStore(VectorStore):
         results = collection.query(
             query_embeddings=[query_embedding],
             n_results=min(top_k, count),
-            where=self._source_filter(source_types, source_id),
+            where=self._source_filter(source_types, source_id, owned_sources),
             include=["documents", "metadatas", "distances"],
         )
 
@@ -171,18 +192,17 @@ class ChromaVectorStore(VectorStore):
     def count(self, user_id):
         return self._collection(user_id).count()
 
-    def stats(self, user_id):
-        collection = self._collection(user_id)
-        total = collection.count()
-        if total == 0:
+    def stats(self, user_id, *, owned_sources=None):
+        if owned_sources is not None and not any(owned_sources.values()):
             return {"total_chunks": 0, "chunks_by_type": {}}
-
-        all_meta = collection.get(include=["metadatas"])
+        all_meta = self._collection(user_id).get(
+            where=self._source_filter(None, None, owned_sources), include=["metadatas"]
+        )["metadatas"]
         counts: dict[str, int] = {}
-        for meta in all_meta["metadatas"]:
+        for meta in all_meta:
             st = meta.get("source_type", "unknown")
             counts[st] = counts.get(st, 0) + 1
-        return {"total_chunks": total, "chunks_by_type": counts}
+        return {"total_chunks": len(all_meta), "chunks_by_type": counts}
 
     def healthcheck(self):
         try:
@@ -257,7 +277,12 @@ class QdrantVectorStore(VectorStore):
         )
 
     def _user_filter(
-        self, user_id, source_types: list[str] | None = None, *, source_id: uuid.UUID | None = None
+        self,
+        user_id,
+        source_types: list[str] | None = None,
+        *,
+        source_id: uuid.UUID | None = None,
+        owned_sources: dict[str, set[str]] | None = None,
     ):
         """Build the mandatory user filter and any document filters."""
         m = self._models()
@@ -268,7 +293,19 @@ class QdrantVectorStore(VectorStore):
             )
         if source_id is not None:
             must.append(m.FieldCondition(key="source_id", match=m.MatchValue(value=str(source_id))))
-        return m.Filter(must=must)
+        should = None
+        if owned_sources:
+            should = [
+                m.Filter(
+                    must=[
+                        m.FieldCondition(key="source_type", match=m.MatchValue(value=kind)),
+                        m.FieldCondition(key="source_id", match=m.MatchAny(any=sorted(ids))),
+                    ]
+                )
+                for kind, ids in owned_sources.items()
+                if ids
+            ]
+        return m.Filter(must=must, should=should)
 
     def upsert(self, user_id, ids, embeddings, documents, metadatas):
         self._ensure_collection()
@@ -291,13 +328,26 @@ class QdrantVectorStore(VectorStore):
         ]
         self._get_client().upsert(collection_name=self._name(), points=points)
 
-    def query(self, user_id, query_embedding, top_k, source_types=None, *, source_id=None):
+    def query(
+        self,
+        user_id,
+        query_embedding,
+        top_k,
+        source_types=None,
+        *,
+        source_id=None,
+        owned_sources=None,
+    ):
+        if owned_sources is not None and not any(owned_sources.values()):
+            return []
         self._ensure_collection()
         response = self._get_client().query_points(
             collection_name=self._name(),
             query=query_embedding,
             limit=top_k,
-            query_filter=self._user_filter(user_id, source_types, source_id=source_id),
+            query_filter=self._user_filter(
+                user_id, source_types, source_id=source_id, owned_sources=owned_sources
+            ),
             with_payload=True,
         )
 
@@ -344,11 +394,13 @@ class QdrantVectorStore(VectorStore):
         )
         return result.count
 
-    def stats(self, user_id):
+    def stats(self, user_id, *, owned_sources=None):
+        if owned_sources is not None and not any(owned_sources.values()):
+            return {"total_chunks": 0, "chunks_by_type": {}}
         self._ensure_collection()
         client = self._get_client()
         name = self._name()
-        flt = self._user_filter(user_id)
+        flt = self._user_filter(user_id, owned_sources=owned_sources)
 
         counts: dict[str, int] = {}
         total = 0
@@ -459,14 +511,24 @@ def retrieve_context(
     source_types: list[str] | None = None,
     *,
     source_id: uuid.UUID | None = None,
+    owned_sources: dict[str, set[str]] | None = None,
 ) -> list[dict]:
     """Semantic search across a user's embeddings, nearest first.
 
     Returns a list of dicts: {chunk_text, source_type, source_id, chunk_index, distance}.
     """
+    if owned_sources is not None and not any(owned_sources.values()):
+        return []
     model = _get_model()
     query_embedding = model.encode([query], show_progress_bar=False)[0].tolist()
-    return _get_store().query(user_id, query_embedding, top_k, source_types, source_id=source_id)
+    return _get_store().query(
+        user_id,
+        query_embedding,
+        top_k,
+        source_types,
+        source_id=source_id,
+        owned_sources=owned_sources,
+    )
 
 
 def delete_embeddings(user_id: uuid.UUID, source_id: uuid.UUID) -> int:
@@ -474,9 +536,13 @@ def delete_embeddings(user_id: uuid.UUID, source_id: uuid.UUID) -> int:
     return _get_store().delete_by_source(user_id, source_id)
 
 
-def get_embedding_stats(user_id: uuid.UUID) -> dict:
+def get_embedding_stats(
+    user_id: uuid.UUID, *, owned_sources: dict[str, set[str]] | None = None
+) -> dict:
     """Return chunk counts grouped by source_type."""
-    return _get_store().stats(user_id)
+    if owned_sources is not None and not any(owned_sources.values()):
+        return {"total_chunks": 0, "chunks_by_type": {}}
+    return _get_store().stats(user_id, owned_sources=owned_sources)
 
 
 def reindex_all_documents(user_id: uuid.UUID, documents: list[dict]) -> dict:
