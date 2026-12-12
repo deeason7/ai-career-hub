@@ -35,15 +35,18 @@ zero-bill guarantee is implied. The old AWS custom domain is parked.
 
 ## Vercel web
 
-The protected Vercel preview is configured for read-only diagnostics. Session and
-tracker operations exist in the code but require an isolated API for preview writes.
-A `ready` JSON response is not the application. The public
-`ai-career-hub.vercel.app` alias still returned old Expo HTML on December 4.
+The protected Vercel preview defaults to read-only diagnostics. The release
+candidate includes registration, résumé management, job analysis, cover-letter
+revisions and exports, and tracker operations. Use an isolated API and synthetic
+data for a protected browser run. The public `ai-career-hub.vercel.app` alias
+still returned old Expo HTML in the December 4 check.
+[Candidate scope and preview setup](web/README.md)
 
-Vercel is intended to host a new interface to the same product and API. Keep
-Streamlit as the demo until registration, uploads, analysis, saved letters and
-exports reach parity and the [promotion checks](docs/VERCEL_IMPLEMENTATION_PLAN.md)
-pass. [Current feature matrix](web/README.md#why-vercel-is-being-considered)
+Keep Streamlit as the public demo until the protected browser run, hosted upload
+boundary, session and isolation checks, and release-pair verification pass.
+The default Vercel Function payload limit is 4.5 MB, including multipart
+overhead. Preserving the 5 MiB file limit requires a verified upload path.
+[Upload options](web/README.md#résumé-upload-on-vercel) · [Promotion checks](docs/VERCEL_IMPLEMENTATION_PLAN.md)
 
 ## Release flow
 

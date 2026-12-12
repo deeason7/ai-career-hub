@@ -24,6 +24,10 @@ reported healthy API dependencies and successful lifecycle cleanup. The Streamli
 runtime check failed. The serving backend revision and browser journey remain
 unverified after the December 5 mirror.
 
+On December 12, [both runtime checks passed at 05:36 UTC](https://github.com/deeason7/ai-career-hub/actions/runs/48937097510).
+The [21:53 UTC monitor](https://github.com/deeason7/ai-career-hub/actions/runs/49030991844)
+passed API and datastore readiness and failed the Streamlit runtime check.
+
 The merge did **not** bump the five version markers or create a new release tag.
 Both the August release and this newer deployment report `4.4.3`. Use the source
 revision and deployment run to distinguish them. Release numbering and changelog
@@ -45,21 +49,31 @@ that scoring works. It described the older API response; current direct API prob
 now include semantic health. An old preview URL or deployment can still show older
 behavior. No new authenticated Vercel browser check was performed for this update.
 
-The Next.js implementation covers sessions and tracker operations against isolated
-services. The hosted read-only preview intentionally disables those operations.
-Registration, résumé upload, analysis, saved-letter review/refinement and PDF export
-still need frontend parity before promotion. See the [preview scope](../web/README.md)
-and [operating plan](VERCEL_IMPLEMENTATION_PLAN.md).
+The default hosted preview restricts the proxy to readiness. A protected preview
+with a separate API is required to test applicant workflows before promotion.
+[Preview setup](../web/README.md#preview) · [Operating plan](VERCEL_IMPLEMENTATION_PLAN.md)
 
 ### Local release candidate
 
-The candidate connects URL-based Quick Apply to a saved draft and a linked
-tracker record. Cover Letter opens the saved draft for review, refinement, and
-PDF export. Pasted postings use the manual flow. This candidate still needs the
-full PostgreSQL suite, the hosted Linux image gates, and a protected-preview
-browser run before promotion. [Acceptance checks](REFACTORING_PLAN.md#1-connect-quick-apply-to-a-saved-application)
+The Next.js candidate includes registration, résumé management, job match and
+interview feedback, saved cover letters with review, revisions and PDF export,
+and the tracker. URL-based Quick Apply saves a draft with a linked wishlist
+entry. Pasted postings use Job Match and the manual drafting flow.
+[Feature matrix](../web/README.md#why-vercel-is-being-considered)
 
-### Latest verification
+The candidate also removes vectors after document deletion and expiry, filters
+retrieval through current SQL records, and consumes refresh tokens atomically
+while Redis is healthy. Local Node 24 build, TypeScript and 32 web tests passed.
+The Streamlit suite passed 85 tests. Local retention and refresh tests used
+isolated SQLite, vector adapters and a Redis test double.
+
+Promotion still requires the PostgreSQL suite, hosted Linux image gates and a
+protected-preview browser run with synthetic data. The default Vercel request
+limit is below the backend's 5 MiB file limit. Select and verify an upload path
+on the target plan before assigning the public domain.
+[Upload options](../web/README.md#résumé-upload-on-vercel)
+
+### Deployment baseline verification
 
 | Check | Result | Scope |
 |---|---|---|
@@ -185,7 +199,8 @@ with any reported measurement.
 - Human calibration of the cover-letter judge and claim-level groundedness.
 - The structure-scoring channel across varied résumé layouts; the current corpus
   deliberately holds structure constant.
-- The candidate's saved Quick Apply workflow in a hosted browser.
+- The candidate's registration-to-application journey in a protected hosted
+  browser, including saved Quick Apply, PDF export and the résumé upload boundary.
 - Reliable persisted failure states for refinements and reconciliation of legacy
   old-text placeholders.
 - Complete tracker editing in Streamlit. Existing entries expose status/deadline

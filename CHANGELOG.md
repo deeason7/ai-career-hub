@@ -18,12 +18,15 @@ existing 4.4.3 version. The entries here include changes awaiting a release vers
 
 ### Added
 - Save Quick Apply drafts and linked wishlist entries in one transaction. Retries of a saved request recover the existing records.
+- Add registration, résumé management, job analysis, saved drafts, revisions and TXT/PDF downloads to the Next.js workspace.
 - Added the protected Next.js preview, same-origin session and tracker routes, bounded API wake retries and a two-account browser integration check. [PR #217](https://github.com/deeason7/ai-career-hub/pull/217)
 - Added independent API and Streamlit runtime checks and explicit manual cleanup controls. [PR #218](https://github.com/deeason7/ai-career-hub/pull/218)
 - Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
 
 ### Fixed
 - Keep unfinished refinements out of draft activation and branching. Accept a retry key to prevent duplicate revisions when the initial response is lost.
+- Delete résumé and letter vector chunks after their SQL records are removed. Scope semantic search to current SQL records so stale vectors stay out of results.
+- Consume refresh tokens atomically while Redis is healthy and preserve a concurrent browser refresh's cookies.
 - Index cover letters and job descriptions under distinct vector identities and preserve those identities when updating one document.
 - Clear account-specific Streamlit state before signing in as a different user.
 - Select résumés by ID, preserve the posting and résumé from Job Match when opening Cover Letter, and restrict generation retrieval to the selected résumé.

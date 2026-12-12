@@ -134,7 +134,7 @@ async function exerciseDraftWorkflow(page, resume) {
     await openSaved.click();
     await page.getByText(saved.generated_text, { exact: true }).waitFor();
     await page.getByRole("button", { name: "Data Engineer", exact: true }).click();
-    await page.getByText(revision.generated_text, { exact: true }).waitFor();
+    await page.getByText(revision.generated_text, { exact: true }).filter({ visible: true }).waitFor();
     await analysis.click();
     await openSaved.click();
     await page.getByText(saved.generated_text, { exact: true }).waitFor();

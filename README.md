@@ -68,7 +68,7 @@ to use its wake button before trying the demo. [Dated evidence and limits](docs/
 |---|---|
 | **Streamlit app** | The public product demo linked above; try the application workflows here. |
 | **FastAPI on Hugging Face** | The shared backend. Health endpoints return diagnostic JSON, not an application screen. |
-| **Next.js / Vercel work** | Incomplete frontend work. The protected hosted preview is configured for readiness checks; sign-in and tracker tests use an isolated backend. It is **not a second usable product demo**. |
+| **Next.js / Vercel work** | The candidate includes registration, résumés, analysis, letters and the tracker. The default hosted preview serves diagnostics. Hosted workflow verification is pending. [Preview guide](web/README.md) |
 
 The latest tagged release is **v4.4.3**. Later changes reached `main` and the API
 through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) without a new

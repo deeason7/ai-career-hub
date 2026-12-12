@@ -1,34 +1,31 @@
 # Career Hub web
 
-**Development preview, not the public product demo.** Use the
-[Streamlit app](https://deeason-career.streamlit.app) and [sample walkthrough](../docs/DEMO.md)
-to try Career Hub's application workflows.
+The public demo is the [Streamlit app](https://deeason-career.streamlit.app).
+Try the application workflows with the fictional documents in the
+[sample walkthrough](../docs/DEMO.md).
 
-This directory implements a Next.js frontend for the existing FastAPI service.
-Sign-in, session refresh, sign-out and tracker operations have been tested against
-disposable services. The protected hosted preview defaults to **readiness only**:
-account and tracker routes are disabled without a separate test API.
+This directory implements the Next.js frontend for the existing FastAPI service.
+The default hosted preview exposes **readiness only**. Applicant workflows are
+available in development and in a protected preview connected to a separate test API.
 
 ## Why Vercel is being considered
 
-The intended benefit is a browser interface with more control over navigation,
-responsive layouts and session handling, while reusing the same API and records.
-It must let a visitor complete the same application tasks before replacing Streamlit.
-A second URL or a successful health response does not deliver that benefit.
+Next.js adds control over navigation, responsive layouts and session handling
+while reusing the same API and records. The table describes the release candidate.
 
-| Workflow | Streamlit implementation | Next.js implementation |
-|---|---|---|
-| Registration | Available | Not implemented |
-| Sign-in, renewal, sign-out | Available | Tested with an isolated API; disabled in the read-only hosted preview |
-| Tracker list/create/edit/delete | Available | Tested with an isolated API; disabled in the read-only hosted preview |
-| Résumé upload and selection | Available | Not implemented |
-| Job match and interview preparation | Available | Not implemented |
-| Saved letters, QA, revisions and PDF | Available | Not implemented |
-| Quick Apply analysis | Available in the hosted demo. The local candidate adds saved drafts and linked tracker entries. | Not implemented |
+| Workflow | Next.js candidate |
+|---|---|
+| Account | Register, sign in, renew a session and sign out |
+| Résumés | Upload PDF, DOCX or TXT, preview extracted text, select an active résumé and delete a résumé |
+| Job Match | Compare a résumé with a pasted posting, inspect fit feedback and interview questions, and start a cover-letter draft |
+| Quick Apply | Analyze a supported job URL, save a cover letter and linked wishlist entry, and open the saved letter |
+| Cover Letters | Generate a saved draft, read its AI review, refine and activate revisions, and download TXT or PDF |
+| Tracker | List, create, edit and delete application records |
 
-These are implementation boundaries, not a fresh full-browser certification.
-The backend remains on Hugging Face, so Vercel alone cannot resolve backend or
-provider outages. See [current deployment evidence](../docs/PROJECT_STATUS.md).
+Promotion requires a browser run against the matching protected hosted API,
+verification of résumé uploads near the 5 MiB boundary, and the remaining
+[release checks](../docs/VERCEL_IMPLEMENTATION_PLAN.md). The candidate's serving
+status and verification evidence are tracked in [Project status](../docs/PROJECT_STATUS.md).
 
 ## Understanding the readiness response
 
@@ -38,45 +35,54 @@ Opening `/api/readiness` returns JSON, for example:
 {"status":"ready","semantic":"legacy-unverified"}
 ```
 
-That older result means basic readiness was accepted without semantic-inference
-evidence. It does not mean the product is ready to use. The current API supplies
-semantic health; old preview deployments can still differ. The preview root may
-require Vercel sign-in, and the public alias still served old Expo HTML in the
-December 4 check. Do not share either as a complete Career Hub demo.
+That older result means the proxy accepted basic readiness while the upstream
+omitted its semantic-inference check. Verify `ready` with `semantic: "ok"` on the
+candidate deployment before testing workflows. The protected diagnostic preview
+may require Vercel sign-in. The last documented public alias check returned an
+old Expo build. [Current deployment evidence](../docs/PROJECT_STATUS.md)
 
 ## Development
 
-Use Node.js 24. Copy `.env.example` to `.env.local` and start the existing local FastAPI and database services. Run `npm ci` and `npm run dev` from this directory. Use a synthetic account in the local database.
+Use Node.js 24. Copy `.env.example` to `.env.local` and start the
+[local FastAPI and database services](../CONTRIBUTING.md#running-locally).
+Run `npm ci` and `npm run dev` from this directory. Use synthetic accounts and
+documents.
 
 Use `npm test`, `npm run typecheck`, and `npm run build` to check a change.
 
 ## Preview
 
-The [protected diagnostic preview](https://ai-career-hub-git-develop-deeason.vercel.app) uses the live API for read-only readiness. Vercel tracks `main` for Production, but a Git merge does not establish a working public alias or feature parity. [Current deployment and release gates](../DEPLOYMENT.md#vercel-web)
+The [protected diagnostic preview](https://ai-career-hub-git-develop-deeason.vercel.app)
+uses the live API for read-only readiness. Vercel tracks `main` for Production.
+Domain assignment and hosted acceptance checks are separate release steps.
+[Deployment and release gates](../DEPLOYMENT.md#vercel-web)
 
 Set the Vercel root directory to `web/` and enable Vercel Authentication for
 Preview. Set `CAREER_HUB_API_ORIGIN=https://deeason-careerhub.hf.space` in the
-read-only Preview environment. The preview homepage links to `/api/readiness`,
-and the server blocks account and tracker routes. To exercise sign-in and the
-tracker, use the disposable backend below. The preview sends both readiness and
-user requests to the staging gateway when its distinct HTTPS origin and gateway
-token are configured. Keep `CAREER_HUB_API_ORIGIN` set to the production API
-origin so the proxy can reject it as a write-test target.
+read-only Preview environment. The preview homepage links to `/api/readiness`.
+To exercise the applicant workspace, configure the disposable backend below.
+The preview then sends both readiness and applicant requests through the staging
+gateway. Keep `CAREER_HUB_API_ORIGIN` set to the production API origin so the
+proxy can reject it as a write-test target.
 
 In Production set `CAREER_HUB_API_ORIGIN` and the exact browser origin in
 `CAREER_HUB_WEB_ORIGIN`. Hosted previews use their Vercel deployment origin
 by default. Configure the exact preview origin when using a fixed alias.
 
-Before production, verify session rotation and revocation with the deployed API, account isolation, and [per-client limits](#per-client-limits-on-vercel) through the deployed proxy.
+Before production, verify deployed session rotation and revocation, account
+isolation and [per-client limits](#per-client-limits-on-vercel) through the proxy.
 
-The same-origin proxy exposes read-only readiness, sign-in, refresh, sign-out, profile and tracker routes. Access and refresh tokens use HttpOnly cookies. The refresh cookie is scoped to `/api/session`, and personalized responses use `private, no-store`.
+The same-origin proxy serves the workflow routes in the table above. Access and
+refresh tokens use HttpOnly cookies. The refresh cookie is scoped to
+`/api/session`, and personalized responses use `private, no-store`.
 
-### Test sign-in and tracking from a protected hosted preview
+### Test the applicant workflow from a protected hosted preview
 
 This test uses the same `hosted` Docker image as Hugging Face, with disposable
 PostgreSQL, Redis and Qdrant services. A temporary tunnel provides HTTPS for the
-test. The gateway permits only readiness, session and tracker paths and requires
-a random token. Docker Compose and [`cloudflared`](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) run on the test machine.
+test. The gateway requires a random token and allows readiness and the applicant
+workflow routes. Docker Compose and `cloudflared` run on the test machine.
+[Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/)
 
 1. Start Docker. In the checkout for the preview commit, run these commands from
    the repository root. Generate new keys for each test. The gateway is the only
@@ -89,30 +95,21 @@ a random token. Docker Compose and [`cloudflared`](https://developers.cloudflare
    docker compose --env-file /dev/null -p careerhub-preview -f docker-compose.preview.yml up --build -d
    ```
 
-2. Wait for Alembic to report the current migration head, then create two
-   synthetic accounts inside the running API container.
+   For live generation, start the stack with a separate test Groq credential
+   supplied in the shell as `GROQ_API_KEY`. Add a temporary Compose override
+   outside the checkout as a second `-f` argument placed before `up`.
+
+   ```yaml
+   services:
+     api:
+       environment:
+         GROQ_API_KEY: ${GROQ_API_KEY:?Provide a test Groq credential}
+   ```
+
+2. Wait for Alembic to report the current migration head.
 
    ```bash
    docker compose --env-file /dev/null -p careerhub-preview -f docker-compose.preview.yml exec -T api alembic current --check-heads
-   docker compose --env-file /dev/null -p careerhub-preview -f docker-compose.preview.yml exec -T api python - <<'PY'
-   import json
-   from secrets import token_urlsafe
-   from urllib.request import Request, urlopen
-   from uuid import uuid4
-
-   for name in ("Preview Owner", "Preview Observer"):
-       email = f"preview-{uuid4().hex}@example.com"
-       password = token_urlsafe(18) + "Aa1!"
-       request = Request(
-           "http://127.0.0.1:8000/api/v1/auth/register",
-           data=json.dumps({"email": email, "password": password, "full_name": name}).encode(),
-           headers={"content-type": "application/json"},
-       )
-       with urlopen(request, timeout=10) as response:
-           if response.status != 201:
-               raise RuntimeError(f"Account registration returned {response.status}")
-       print(name, email, password)
-   PY
    ```
 
 3. Run `cloudflared tunnel --url http://127.0.0.1:18000` in a second terminal.
@@ -131,12 +128,22 @@ a random token. Docker Compose and [`cloudflared`](https://developers.cloudflare
    | `CAREER_HUB_PREVIEW_API_TOKEN` | `CAREER_HUB_PREVIEW_API_TOKEN` from step 1, stored as a Secret |
    | `CAREER_HUB_PROXY_KEY` | `CAREER_HUB_PROXY_KEY` from step 1, stored as a Secret |
 
-5. Confirm `/api/readiness` reports `ready` with `semantic` set to `ok`. Sign in
-   as the owner account, then create and edit a tracker item. Remove only
-   `careerhub_access` in the browser's cookie inspector, then reload and verify
-   the tracker still loads. Sign out and check that both session cookies clear.
-   Sign in as the observer and verify the owner's item is absent. Sign in again
-   as the owner and delete the item.
+5. Confirm `/api/readiness` reports `ready` with `semantic` set to `ok`. Register
+   two synthetic accounts in separate browser profiles and use one as the owner.
+
+   - Upload two synthetic résumés as the owner. View the extracted text, activate
+     the second résumé and delete it after reactivating the first.
+   - Run Job Match with a fictional posting. With the test generation provider
+     configured, generate a cover letter, review it, refine it, activate a
+     completed revision and open the exported PDF. Run Quick Apply with a
+     public test posting URL and verify the linked draft and wishlist entry.
+   - Create and edit a tracker item. Remove only `careerhub_access`, reload and
+     verify the tracker still loads. Verify the second account cannot see the
+     owner's résumé, letter or tracker item. Delete the tracker item as the
+     owner, sign out, and check that both session cookies clear.
+   - Exercise the [résumé upload boundary](#résumé-upload-on-vercel) on the
+     same deployment and record the results with its web and API revisions.
+
 6. Stop `cloudflared`, remove the branch variables added in step 4, and redeploy
    to restore read-only readiness. Remove the disposable stack from the checkout
    and terminal that started it.
@@ -146,15 +153,37 @@ a random token. Docker Compose and [`cloudflared`](https://developers.cloudflare
    unset PREVIEW_SIGNING_KEY CAREER_HUB_PREVIEW_API_TOKEN CAREER_HUB_PROXY_KEY
    ```
 
+   If used, remove the temporary Compose override and clear the test Groq
+   credential from the shell.
+
+### Résumé upload on Vercel
+
+The application accepts a 5 MiB file. Its local proxy and preview gateway allow
+extra room for the multipart fields. Vercel Functions have a default **4.5 MB
+request-body limit** on the complete request, including those fields. Vercel
+can return HTTP 413 before Next.js receives the upload. Test valid PDF, DOCX
+and TXT uploads, near-limit files and oversized rejection on the actual preview
+before promoting. [Vercel request body limits](https://vercel.com/docs/functions/limitations#request-body-size)
+
+Retaining the 5 MiB file limit requires verified hosting support. Vercel's
+20 MiB request-body beta requires Pro or Enterprise, Fluid Compute, Performance
+function memory and `VERCEL_SUPPORT_LARGE_REQUEST_BODY=1` for the environment.
+With Hobby, evaluate a dedicated authenticated upload path that bypasses the
+Function or host Next.js on infrastructure that accepts the multipart request.
+An alternate path must retain ownership checks, file validation and isolation.
+[Vercel request body configuration](https://vercel.com/docs/functions/limitations#request-body-size)
+
 ## API recovery
 
 The browser checks readiness when session recovery needs it or when a user retries. It distinguishes process startup from a responding API with unhealthy dependencies and stops waiting after 90 seconds. It refreshes tracker data after an uncertain write and leaves resubmission to the user. The public landing page needs no upstream request when a visitor has no session.
 
-CI starts the disposable Compose stack, verifies the gateway rejects unauthenticated
-requests, and probes its dependencies with the test token. Chrome also checks
-MiniLM through the production Next.js build and the same commit's hosted FastAPI
-image, creates two synthetic accounts, checks tracker ownership, renews an expired
-access session across a page reload and verifies sign-out.
+CI starts the disposable Compose stack, verifies the gateway rejects
+unauthenticated requests, and probes its dependencies with the test token. The
+Chrome integration test uses the production Next.js build and hosted FastAPI
+image. It covers semantic readiness, registration, résumé management, account
+isolation, session renewal across a page reload, tracker editing and sign-out.
+The same browser suite exercises the analysis-to-draft handoff, refinement,
+activation and PDF download with deterministic provider-dependent responses.
 To repeat the check, start a disposable local API on 127.0.0.1:8000 with
 PostgreSQL, Redis, Qdrant and a healthy MiniLM model, point a production web build on 127.0.0.1:3000 at that
 API, install Google Chrome, then run `npm run test:browser`.

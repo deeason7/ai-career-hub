@@ -101,8 +101,10 @@ material consistently and retrieval cannot resurrect stale document text.
 The local release candidate scopes vector replacement to the owner, source ID,
 and source type. New letter indexing and posting indexing retain both sets of
 chunks. Reindexing from saved records is needed to recover previously overwritten
-chunks. The remaining deletion service should cover relational records and vectors,
-retry cleanup after store outages, and keep tracker history when a letter is removed.
+chunks. Manual résumé deletion and scheduled expiry now request vector cleanup after
+SQL commit and preserve tracker history. Search and stats use current SQL records.
+Reindexing and background writers recheck source eligibility. Durable cleanup after
+store or worker outages and reconciliation of existing orphan chunks remain open.
 
 Acceptance: explicit deletion and scheduled expiry remove all intended source chunks;
 vector outage/retry is recoverable; repeated cleanup is safe; reindex does not recreate
@@ -117,8 +119,9 @@ These are controlled test results, not a claim about all provider backups or log
 **User value:** users retain an understandable session and the demo behaves consistently
 across rebuilds, outages and releases.
 
-Review server-managed browser sessions, atomic refresh rotation and the intentional
-Redis fail-open policy as explicit design choices. Review route quotas, upload/resource
+The candidate consumes refresh tokens atomically with healthy Redis and retains the
+outage policy. Verify behavior with real Redis. Review durable sessions, concurrent
+sign-out and the fail-open policy. Review route quotas, upload and resource
 limits and outbound URL controls. Inventory current backend audit exceptions and pin
 frontend dependencies against a tested Python/Streamlit baseline. Remove further
 optional packages only after an import inventory, clean image build and exercised
