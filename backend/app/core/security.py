@@ -132,6 +132,20 @@ async def revoke_token(jti: str, ttl_seconds: int) -> None:
         logger.warning("could not revoke jti=%s; it will expire naturally: %s", jti, exc)
 
 
+async def consume_refresh_token(jti: str, ttl_seconds: int) -> bool:
+    """Revoke a refresh token only if it has not already been revoked."""
+    client = _get_redis()
+    if not client:
+        return True
+    try:
+        return bool(await client.set(f"revoked:{jti}", "1", ex=ttl_seconds, nx=True))
+    except (RedisError, OSError) as exc:
+        logger.warning(
+            "refresh denylist unavailable; allowing token rotation: %s", type(exc).__name__
+        )
+        return True
+
+
 async def is_token_revoked(jti: str) -> bool:
     client = _get_redis()
     if not client:

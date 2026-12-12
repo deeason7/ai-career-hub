@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { handleApi } from "../lib/api-proxy.ts";
+import { api, ApiError } from "../lib/client.ts";
 import { previewTokenHeader, readinessOnlyPreview } from "../lib/preview.ts";
 
 const url = "https://career.example";
@@ -72,6 +73,54 @@ test("refresh clears cookies only for a FastAPI authentication rejection", async
   assert.equal(expired.status, 401);
   assert.equal(expired.headers.getSetCookie().length, 2);
   assert(expired.headers.getSetCookie().every((cookie) => cookie.includes("Max-Age=0")));
+});
+
+test("a revoked refresh response preserves cookies from a concurrent rotation", async () => {
+  const response = await handleApi(write("session/refresh", {
+    headers: { cookie: "careerhub_refresh=" + refresh },
+  }), ["session", "refresh"], env, async () =>
+    Response.json({ detail: "Token has been revoked. Please log in again." }, { status: 401 }));
+  assert.equal(response.status, 401);
+  assert.deepEqual(response.headers.getSetCookie(), []);
+  assert.equal((await response.json()).error, "refresh_revoked");
+});
+
+test("the client rechecks the session before retrying a request after revoked refresh", async (context) => {
+  const viewer = { id, email: "example@example.test" };
+  const requests: [string, Response][] = [
+    ["/api/resumes", Response.json({}, { status: 401 })],
+    ["/api/session/me", Response.json({}, { status: 401 })],
+    ["/api/session/refresh", Response.json({ error: "refresh_revoked" }, { status: 401 })],
+    ["/api/session/me", Response.json(viewer)],
+    ["/api/resumes", Response.json([])],
+  ];
+  context.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0]) => {
+    const request = requests.shift();
+    assert.ok(request);
+    assert.equal(input, request[0]);
+    return request[1];
+  });
+
+  assert.deepEqual(await api("resumes"), []);
+  assert.deepEqual(requests, []);
+});
+
+test("the client treats revoked refresh as unauthenticated when the session is still absent", async (context) => {
+  const requests: [string, Response][] = [
+    ["/api/resumes", Response.json({}, { status: 401 })],
+    ["/api/session/me", Response.json({}, { status: 401 })],
+    ["/api/session/refresh", Response.json({ error: "refresh_revoked" }, { status: 401 })],
+    ["/api/session/me", Response.json({}, { status: 401 })],
+  ];
+  context.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0]) => {
+    const request = requests.shift();
+    assert.ok(request);
+    assert.equal(input, request[0]);
+    return request[1];
+  });
+
+  await assert.rejects(() => api("resumes"), (error) => error instanceof ApiError && error.status === 401);
+  assert.deepEqual(requests, []);
 });
 
 test("logout revokes upstream then clears both cookies", async () => {

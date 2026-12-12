@@ -17,10 +17,11 @@ const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 const localReadiness = createReadinessProbe();
 const hostedReadiness = createReadinessProbe(Date.now, true);
 const signedReadiness = createReadinessProbe(Date.now, true, true);
+const revokedRefresh = "Token has been revoked. Please log in again.";
 const refreshRejections = new Set([
   "No refresh token provided.",
   "Invalid or expired refresh token. Please log in again.",
-  "Token has been revoked. Please log in again.",
+  revokedRefresh,
   "User account not found or inactive.",
 ]);
 
@@ -299,7 +300,11 @@ export async function handleApi(
         readiness.invalidate(upstreamOrigin);
         return fail(headers, 503, "api_unavailable", "The Career Hub API is temporarily unavailable.");
       }
-      if (route.kind === "refresh") clearSession(headers, secure);
+      if (route.kind === "refresh") {
+        // Another response may already have set cookies for the rotated session.
+        if (detail === revokedRefresh) return fail(headers, 401, "refresh_revoked", "Sign in to continue.");
+        clearSession(headers, secure);
+      }
     }
     if (upstream.status >= 500) readiness.invalidate(upstreamOrigin);
     if (!upstream.ok) return upstreamFailure(upstream, headers);

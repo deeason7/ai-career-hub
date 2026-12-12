@@ -11,10 +11,10 @@ from app.core.db import get_async_session
 from app.core.limiter import rate_limit
 from app.core.security import (
     REFRESH_TOKEN_EXPIRE_DAYS,
+    consume_refresh_token,
     create_access_token,
     create_refresh_token,
     get_password_hash,
-    is_token_revoked,
     revoke_token,
     verify_password,
     verify_refresh_token,
@@ -120,12 +120,6 @@ async def refresh_access_token(
 
     user_id, jti = token_data
 
-    if await is_token_revoked(jti):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked. Please log in again.",
-        )
-
     result = await session.exec(select(User).where(User.id == user_id))
     user = result.first()
     if not user or not user.is_active:
@@ -134,10 +128,12 @@ async def refresh_access_token(
             detail="User account not found or inactive.",
         )
 
-    # Single-use refresh: revoke the presented token and mint a new one, so a
-    # leaked refresh token stops working the moment the legitimate session (or
-    # the attacker) rotates it — reuse of the old token then 401s above.
-    await revoke_token(jti, REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600)
+    if not await consume_refresh_token(jti, REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked. Please log in again.",
+        )
+
     new_refresh_token = create_refresh_token(subject=str(user.id))
     _set_refresh_cookie(response, new_refresh_token)
 

@@ -1,20 +1,31 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  public status: number;
+
+  constructor(status: number, message: string) {
     super(message);
+    this.status = status;
   }
 }
 
 let refreshing: Promise<boolean> | undefined;
 
+async function sessionIsActive() {
+  const session = await send("session/me");
+  if (session.status === 401) return false;
+  if (!session.ok) throw await toError(session);
+  return true;
+}
+
 async function refreshSession() {
   if (!refreshing) {
     const refresh = async () => {
       // A different tab can finish refreshing while this tab waits for the lock.
-      const session = await send("session/me");
-      if (session.ok) return true;
-      if (session.status !== 401) throw await toError(session);
+      if (await sessionIsActive()) return true;
       const response = await send("session/refresh", { method: "POST" });
-      if (response.status === 401) return false;
+      if (response.status === 401) {
+        const payload = await response.json().catch(() => undefined);
+        return payload?.error === "refresh_revoked" && await sessionIsActive();
+      }
       if (!response.ok) throw await toError(response);
       return true;
     };
