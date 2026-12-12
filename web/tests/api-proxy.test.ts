@@ -137,6 +137,156 @@ test("tracker forwards create and delete statuses", async () => {
   assert.equal(await deleted.text(), "");
 });
 
+test("registration uses the public auth route and does not forward session credentials", async () => {
+  const user = { email: "sample@example.test", password: "Synthetic-12345", full_name: "Sample User" };
+  const response = await handleApi(write("session/register", {
+    body: JSON.stringify(user),
+    headers: { "content-type": "application/json", cookie: "careerhub_access=" + access },
+  }), ["session", "register"], env, async (target, outgoing) => {
+    assert.equal(target, "https://api.example/api/v1/auth/register");
+    assert.equal(outgoing?.method, "POST");
+    assert.deepEqual(JSON.parse(String(outgoing?.body)), user);
+    assert.equal(new Headers(outgoing?.headers).get("authorization"), null);
+    return Response.json({ email: user.email, full_name: user.full_name }, { status: 201 });
+  });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { email: user.email, full_name: user.full_name });
+});
+
+test("applicant routes preserve the API's methods, accepted tasks and query allowlist", async () => {
+  const cases = [
+    ["GET", "resumes?skip=0&limit=4&unused=ignore", "resumes/?skip=0&limit=4", 200],
+    ["GET", "resumes/" + id, "resumes/" + id, 200],
+    ["PUT", `resumes/${id}/activate`, `resumes/${id}/activate`, 200],
+    ["DELETE", `resumes/${id}`, `resumes/${id}`, 204],
+    ["POST", "analysis/job-match", "analysis/job-match", 202],
+    ["POST", "agent/analyze", "agent/analyze", 202],
+    ["GET", `analysis/task/${id}`, `analysis/task/${id}`, 200],
+    ["GET", `agent/task/${id}`, `agent/task/${id}`, 200],
+    ["GET", "cover-letters?limit=6&unused=ignore", "cover-letters/?limit=6", 200],
+    ["POST", "cover-letters/generate", "cover-letters/generate", 202],
+    ["GET", `cover-letters/task/${id}`, `cover-letters/task/${id}`, 200],
+    ["GET", `cover-letters/${id}`, `cover-letters/${id}`, 200],
+    ["POST", `cover-letters/${id}/refine`, `cover-letters/${id}/refine`, 202],
+    ["GET", `cover-letters/${id}/revisions`, `cover-letters/${id}/revisions`, 200],
+    ["POST", `cover-letters/${id}/revisions/1/activate`, `cover-letters/${id}/revisions/1/activate`, 200],
+  ] as const;
+  for (const [method, path, expected, status] of cases) {
+    const request = write(path, {
+      method,
+      headers: { "content-type": "application/json", cookie: "careerhub_access=" + access },
+      body: method === "POST" ? "{}" : undefined,
+    });
+    const response = await handleApi(request, path.split("?")[0].split("/"), env, async (target, outgoing) => {
+      assert.equal(target, "https://api.example/api/v1/" + expected);
+      assert.equal(outgoing?.method, method);
+      assert.equal(new Headers(outgoing?.headers).get("authorization"), "Bearer " + access);
+      return status === 204 ? new Response(null, { status }) : Response.json({ task_id: id }, { status });
+    });
+    assert.equal(response.status, status, path);
+  }
+});
+
+test("multipart upload preserves the data and boundary for a 5 MiB résumé", async () => {
+  const bytes = new Uint8Array(5 * 1024 * 1024);
+  bytes[0] = 0xff;
+  bytes[bytes.length - 1] = 0xfa;
+  const form = new FormData();
+  form.set("name", "Example résumé");
+  form.set("file", new File([bytes], "resume.pdf", { type: "application/pdf" }));
+  const request = write("resumes/upload", {
+    body: form,
+    headers: { cookie: "careerhub_access=" + access },
+  });
+  const response = await handleApi(request, ["resumes", "upload"], env, async (target, outgoing) => {
+    assert.equal(target, "https://api.example/api/v1/resumes/upload");
+    const headers = new Headers(outgoing?.headers);
+    assert.equal(headers.get("content-type"), request.headers.get("content-type"));
+    const copied = await new Response(outgoing?.body, { headers }).formData();
+    assert.equal(copied.get("name"), "Example résumé");
+    const document = copied.get("file");
+    assert(document instanceof File);
+    assert.equal(document.name, "resume.pdf");
+    assert.deepEqual(new Uint8Array(await document.arrayBuffer()), bytes);
+    return Response.json({ id }, { status: 201 });
+  });
+  assert.equal(response.status, 201);
+});
+
+test("bounds JSON and multipart before forwarding and preserves upstream upload rejections", async () => {
+  const cookie = "careerhub_access=" + access;
+  const largeJson = write("analysis/job-match", {
+    body: "x".repeat(256 * 1024 + 1), headers: { "content-type": "application/json", cookie },
+  });
+  assert.equal((await handleApi(largeJson, ["analysis", "job-match"], env, unexpected)).status, 413);
+
+  const upload = () => write("resumes/upload", {
+    body: "multipart fixture",
+    headers: { "content-type": "multipart/form-data; boundary=fixture", cookie },
+  });
+  for (const status of [413, 415]) {
+    const upstream = await handleApi(upload(), ["resumes", "upload"], env,
+      async () => Response.json({ detail: "provider detail" }, { status }));
+    assert.equal(upstream.status, status);
+    assert.doesNotMatch(await upstream.text(), /provider detail/);
+  }
+  const oversized = upload();
+  oversized.headers.set("content-length", String(6 * 1024 * 1024));
+  assert.equal((await handleApi(oversized, ["resumes", "upload"], env, unexpected)).status, 413);
+});
+
+test("the upload deadline includes reading the request body", async (t) => {
+  const timeout = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => timeout.signal);
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({ cancel() { cancelled = true; } });
+  const request = write("resumes/upload", {
+    body, duplex: "half",
+    headers: { "content-type": "multipart/form-data; boundary=fixture", cookie: "careerhub_access=" + access },
+  } as RequestInit & { duplex: "half" });
+  const pending = handleApi(request, ["resumes", "upload"], env, unexpected);
+  timeout.abort();
+  assert.equal((await pending).status, 503);
+  assert.equal(cancelled, true);
+});
+
+test("authenticated PDF downloads stream a private attachment and reject the wrong media type", async () => {
+  const path = ["cover-letters", id, "pdf"];
+  const request = () => write(path.join("/"), {
+    method: "GET", headers: { cookie: "careerhub_access=" + access },
+  });
+  const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0xff]);
+  const response = await handleApi(request(), path, env, async (target, outgoing) => {
+    assert.equal(target, "https://api.example/api/v1/" + path.join("/"));
+    assert.equal(new Headers(outgoing?.headers).get("accept"), "application/pdf");
+    return new Response(pdf, { headers: { "content-type": "application/pdf" } });
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "application/pdf");
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  assert.match(response.headers.get("content-disposition")!, /^attachment;/);
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), pdf);
+  assert.equal((await handleApi(request(), path, env, async () => new Response("HTML"))).status, 502);
+});
+
+test("applicant endpoints require a session and exact supported route shape", async () => {
+  const cookie = "careerhub_access=" + access;
+  const upload = write("resumes/upload");
+  assert.equal((await handleApi(upload, ["resumes", "upload"], env, unexpected)).status, 401);
+  const foreign = write("resumes/upload", { headers: { origin: "https://other.example", cookie } });
+  assert.equal((await handleApi(foreign, ["resumes", "upload"], env, unexpected)).status, 403);
+
+  for (const [method, path] of [
+    ["GET", "analysis/task/not-a-uuid"],
+    ["GET", `cover-letters/${id}/pdf/extra`],
+    ["POST", `cover-letters/${id}/revisions/0/activate`],
+    ["PUT", `cover-letters/${id}/revisions/1/activate`],
+  ]) {
+    const request = write(path, { method, headers: { cookie } });
+    assert.equal((await handleApi(request, path.split("/"), env, unexpected)).status, 404);
+  }
+});
+
 test("foreign-origin writes and unrelated upstream routes are rejected locally", async () => {
   const foreign = await handleApi(write("session/logout", { headers: { origin: "https://other.example" } }), ["session", "logout"], env, unexpected);
   const other = await handleApi(write("admin/lifecycle"), ["admin", "lifecycle"], env, unexpected);

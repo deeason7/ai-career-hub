@@ -6,8 +6,21 @@ import { ApiError, api } from "../lib/client";
 import { statuses } from "../lib/contracts";
 import type { JobApplication, JobFields, JobStatus, Viewer } from "../lib/contracts";
 import ApiRecovery from "./api-recovery";
+import Analysis from "./features/analysis";
+import CoverLetters from "./features/cover-letters";
+import RegistrationForm from "./registration-form";
+import Resumes from "./resumes";
 
 type Session = { state: "loading" | "guest" | "unavailable" } | { state: "signed-in"; viewer: Viewer };
+type LetterDraft = { resumeId: string; posting: string };
+
+const workspaceTabs = [
+  ["tracker", "Tracker"],
+  ["resumes", "Résumés"],
+  ["analysis", "Job Match & Quick Apply"],
+  ["letters", "Cover Letters"],
+] as const;
+type WorkspaceTab = (typeof workspaceTabs)[number][0];
 
 const PAGE_SIZE = 25;
 
@@ -34,7 +47,13 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false);
   const [authRecovery, setAuthRecovery] = useState<"sign-in" | "sign-out" | null>(null);
   const [autoResume, setAutoResume] = useState(true);
-  const expireSession = useCallback(() => setSession({ state: "guest" }), []);
+  const [registering, setRegistering] = useState(false);
+  const [registeredEmail, setRegisteredEmail] = useState("");
+  const expireSession = useCallback((viewerId: string) => {
+    setSession((current) => current.state === "signed-in" && current.viewer.id === viewerId
+      ? { state: "guest" }
+      : current);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -54,7 +73,9 @@ export default function Workspace() {
     setAutoResume(true);
     try {
       await api("session/login", { method: "POST", body: data }, false);
-      setSession(await getSession());
+      const current = await getSession();
+      if (current.state === "signed-in") setRegisteredEmail("");
+      setSession(current);
     } catch (error) {
       if (isUnavailable(error)) setAuthRecovery("sign-in");
       else setAuthError(error instanceof ApiError && error.status === 401
@@ -94,6 +115,11 @@ export default function Workspace() {
     setAuthRecovery(null);
   }, [authRecovery, retrySession]);
 
+  function registrationCompleted(email: string) {
+    setRegisteredEmail(email);
+    setRegistering(false);
+  }
+
   return (
     <>
       <header className="site-header">
@@ -112,22 +138,30 @@ export default function Workspace() {
           <>
             {authError && <p role="alert" className="error">{authError}</p>}
             {authRecovery === "sign-out" && <ApiRecovery onReady={afterAuthRecovery} />}
-            <Tracker onExpired={expireSession} />
+            <ApplicantWorkspace key={session.viewer.id} viewerId={session.viewer.id} expireSession={expireSession} />
           </>
         ) : session.state === "guest" ? (
           <section className="sign-in">
             <div className="intro">
-              <h1>Track your job search</h1>
-              <p>Keep your applications, deadlines, and next steps in one place.</p>
+              <h1>Prepare your next application</h1>
+              <p>Match your résumé to a role, draft a cover letter, and keep track of your applications.</p>
             </div>
-            <form className="panel form" onSubmit={signIn}>
-              <h2>Sign in</h2>
-              <label>Email <input name="email" type="email" autoComplete="username" maxLength={255} required /></label>
-              <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
-              {authError && <p className="error" role="alert">{authError}</p>}
-              {authRecovery === "sign-in" && <ApiRecovery onReady={afterAuthRecovery} />}
-              <button className="primary" disabled={busy || authRecovery !== null}>{busy ? "Signing in…" : "Sign in"}</button>
-            </form>
+            {registering ? <RegistrationForm onCancel={() => setRegistering(false)} onRegistered={registrationCompleted} /> : (
+              <form className="panel form" onSubmit={signIn}>
+                <h2>Sign in</h2>
+                <label>Email <input name="email" type="email" autoComplete="username" maxLength={255} defaultValue={registeredEmail} required /></label>
+                <label>Password <input name="password" type="password" autoComplete="current-password" required /></label>
+                {registeredEmail && <p role="status">Account created. Sign in to continue.</p>}
+                {authError && <p className="error" role="alert">{authError}</p>}
+                {authRecovery === "sign-in" && <ApiRecovery onReady={afterAuthRecovery} />}
+                <button className="primary" disabled={busy || authRecovery !== null}>{busy ? "Signing in…" : "Sign in"}</button>
+                <button type="button" className="secondary" disabled={busy || authRecovery !== null} onClick={() => {
+                  setAuthError("");
+                  setRegisteredEmail("");
+                  setRegistering(true);
+                }}>Create an account</button>
+              </form>
+            )}
           </section>
         ) : (
           <section className="panel status-panel" aria-live="polite">
@@ -136,6 +170,50 @@ export default function Workspace() {
           </section>
         )}
       </main>
+    </>
+  );
+}
+
+function ApplicantWorkspace({ viewerId, expireSession }: { viewerId: string; expireSession: (id: string) => void }) {
+  const [tab, setTab] = useState<WorkspaceTab>("tracker");
+  const [visited, setVisited] = useState<ReadonlySet<WorkspaceTab>>(() => new Set(["tracker"]));
+  const [letter, setLetter] = useState<{ id?: string; draft?: LetterDraft; openRequest?: number }>({});
+  const [resumeRevision, setResumeRevision] = useState(0);
+  const onExpired = useCallback(() => expireSession(viewerId), [expireSession, viewerId]);
+  const onResumeChanged = useCallback(() => setResumeRevision((revision) => revision + 1), []);
+
+  const show = useCallback((next: WorkspaceTab) => {
+    setTab(next);
+    setVisited((previous) => previous.has(next) ? previous : new Set([...previous, next]));
+  }, []);
+
+  const onOpenLetter = useCallback((id: string) => {
+    setLetter((previous) => ({ id, openRequest: (previous.openRequest ?? 0) + 1 }));
+    show("letters");
+  }, [show]);
+
+  const onDraft = useCallback((draft: LetterDraft) => {
+    setLetter({ draft: { ...draft } });
+    show("letters");
+  }, [show]);
+
+  return (
+    <>
+      <nav className="workspace-nav" aria-label="Applicant workspace">
+        {workspaceTabs.map(([value, label]) => (
+          <button key={value} type="button" className={tab === value ? "primary" : "secondary"} aria-pressed={tab === value} onClick={() => show(value)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "tracker" && <Tracker onExpired={onExpired} />}
+      {visited.has("resumes") && <div hidden={tab !== "resumes"}><Resumes onExpired={onExpired} onChanged={onResumeChanged} /></div>}
+      {visited.has("analysis") && (
+        <div hidden={tab !== "analysis"}><Analysis onExpired={onExpired} onOpenLetter={onOpenLetter} onDraft={onDraft} resumeRevision={resumeRevision} /></div>
+      )}
+      {visited.has("letters") && (
+        <div hidden={tab !== "letters"}><CoverLetters onExpired={onExpired} activeLetterId={letter.id} openRequest={letter.openRequest} draft={letter.draft} resumeRevision={resumeRevision} /></div>
+      )}
     </>
   );
 }

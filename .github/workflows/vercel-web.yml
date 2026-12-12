@@ -39,7 +39,7 @@ jobs:
           export PREVIEW_SIGNING_KEY="$(openssl rand -hex 32)"
           export CAREER_HUB_PREVIEW_API_TOKEN="$(openssl rand -hex 32)"
           export CAREER_HUB_PROXY_KEY="$(openssl rand -hex 32)"
-          # The local browser test seeds accounts against an API port on the runner only.
+          # The API port is available on the runner only for readiness checks.
           cat > "$RUNNER_TEMP/browser-api-port.yml" <<'YAML'
           services:
             api:
