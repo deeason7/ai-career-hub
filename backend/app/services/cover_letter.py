@@ -1,6 +1,7 @@
 """Cover letter generation and AI tools service."""
 
 import logging
+import uuid
 from collections.abc import Callable
 
 from pydantic import ValidationError
@@ -88,33 +89,45 @@ def _rag_retrieve(resume_text: str, job_description: str) -> tuple[str, int]:
     return context, len(relevant_docs)
 
 
-def _chroma_retrieve(user_id, job_description: str, top_k: int = 6) -> tuple[str, int] | None:
-    """ChromaDB retrieval — returns (context, chunks_used) or None if unavailable."""
+def _retrieve_resume_context(
+    user_id: uuid.UUID | str | None,
+    resume_id: uuid.UUID | None,
+    job_description: str,
+) -> tuple[str, int] | None:
+    """Retrieve chunks for the selected résumé when its identity is known."""
+    if user_id is None or resume_id is None:
+        return None
     try:
         from app.services.embedding_service import retrieve_context  # noqa: PLC0415
 
         results = retrieve_context(
             user_id=user_id,
             query=job_description,
-            top_k=top_k,
             source_types=["resume"],
+            source_id=resume_id,
         )
         if not results:
             return None
         context = "\n\n---\n\n".join(r["chunk_text"] for r in results)
         return context, len(results)
     except Exception as exc:
-        logger.warning("ChromaDB retrieval failed, will fall back: %s", exc)
+        logger.warning("Résumé retrieval failed, will fall back: %s", exc)
         return None
 
 
-def _generate_via_ollama(resume_text: str, job_description: str, user_id=None) -> dict:
-    """Ollama path: LangChain RAG pipeline with ChromaDB or FAISS retrieval."""
+def _generate_via_ollama(
+    resume_text: str,
+    job_description: str,
+    user_id: uuid.UUID | str | None = None,
+    *,
+    resume_id: uuid.UUID | None = None,
+) -> dict:
+    """Ollama path: LangChain RAG pipeline with stored or in-memory vectors."""
     from langchain_core.prompts import PromptTemplate  # noqa: PLC0415
 
-    chroma_result = _chroma_retrieve(user_id, job_description) if user_id else None
-    if chroma_result:
-        context, chunks_used = chroma_result
+    resume_context = _retrieve_resume_context(user_id, resume_id, job_description)
+    if resume_context:
+        context, chunks_used = resume_context
         rag_source = "chromadb"
     else:
         context, chunks_used = _rag_retrieve(resume_text, job_description)
@@ -139,26 +152,33 @@ def _generate_via_ollama(resume_text: str, job_description: str, user_id=None) -
     }
 
 
-def generate_cover_letter(resume_text: str, job_description: str, user_id=None) -> dict:
+def generate_cover_letter(
+    resume_text: str,
+    job_description: str,
+    user_id: uuid.UUID | str | None = None,
+    *,
+    resume_id: uuid.UUID | None = None,
+) -> dict:
     """Generate a cover letter grounded in resume facts.
 
     Groq path: uses instructor for validated structured output.
     Ollama path: falls back to LangChain RAG pipeline.
-    Both paths use ChromaDB retrieval when available.
+    Both paths use the selected résumé's vectors when available.
     """
     from app.core.config import settings  # noqa: PLC0415
 
     job_description = _sanitize_jd_for_prompt(job_description)
     if not settings.USE_GROQ:
-        return _generate_via_ollama(resume_text, job_description, user_id=user_id)
+        return _generate_via_ollama(
+            resume_text, job_description, user_id=user_id, resume_id=resume_id
+        )
 
     from app.services.llm_client import call_structured  # noqa: PLC0415
     from app.services.llm_schemas import CoverLetterOutput  # noqa: PLC0415
 
-    # Try ChromaDB retrieval for the Groq path too
-    chroma_result = _chroma_retrieve(user_id, job_description) if user_id else None
-    if chroma_result:
-        context, chunks_used = chroma_result
+    resume_context = _retrieve_resume_context(user_id, resume_id, job_description)
+    if resume_context:
+        context, chunks_used = resume_context
         rag_source = "chromadb"
     else:
         context = resume_text[:_GROQ_RESUME_MAX_CHARS]
@@ -185,7 +205,9 @@ def generate_cover_letter(resume_text: str, job_description: str, user_id=None) 
         }
     except ValidationError:
         logger.warning("Structured output failed validation, falling back to raw generation")
-        return _generate_via_ollama(resume_text, job_description, user_id=user_id)
+        return _generate_via_ollama(
+            resume_text, job_description, user_id=user_id, resume_id=resume_id
+        )
 
 
 def refine_cover_letter(

@@ -12,6 +12,7 @@ class _FakeRedis:
         self._exists_result = exists_result
         self._raises = raises
         self.setex_calls: list[tuple] = []
+        self.set_calls: list[tuple] = []
 
     async def exists(self, key):
         if self._raises:
@@ -22,6 +23,12 @@ class _FakeRedis:
         if self._raises:
             raise RedisConnectionError("redis down")
         self.setex_calls.append((key, ttl, value))
+
+    async def set(self, key, value, *, ex, nx):
+        if self._raises:
+            raise RedisConnectionError("redis down")
+        self.set_calls.append((key, value, ex, nx))
+        return None if self._exists_result else True
 
 
 async def test_is_token_revoked_returns_false_when_redis_absent(monkeypatch):
@@ -44,3 +51,25 @@ async def test_revoke_token_swallows_redis_error(monkeypatch):
     # Logout should succeed even if the denylist write fails; token expires on its own.
     monkeypatch.setattr(security, "_get_redis", lambda: _FakeRedis(raises=True))
     await security.revoke_token("jti-4", ttl_seconds=60)
+
+
+async def test_consume_refresh_token_reserves_the_existing_denylist_key(monkeypatch):
+    client = _FakeRedis()
+    monkeypatch.setattr(security, "_get_redis", lambda: client)
+    assert await security.consume_refresh_token("jti-5", ttl_seconds=60) is True
+    assert client.set_calls == [("revoked:jti-5", "1", 60, True)]
+
+
+async def test_consume_refresh_token_rejects_a_revoked_token(monkeypatch):
+    monkeypatch.setattr(security, "_get_redis", lambda: _FakeRedis(exists_result=1))
+    assert await security.consume_refresh_token("jti-6", ttl_seconds=60) is False
+
+
+async def test_consume_refresh_token_fails_open_without_redis(monkeypatch):
+    monkeypatch.setattr(security, "_get_redis", lambda: None)
+    assert await security.consume_refresh_token("jti-7", ttl_seconds=60) is True
+
+
+async def test_consume_refresh_token_fails_open_on_redis_error(monkeypatch):
+    monkeypatch.setattr(security, "_get_redis", lambda: _FakeRedis(raises=True))
+    assert await security.consume_refresh_token("jti-8", ttl_seconds=60) is True

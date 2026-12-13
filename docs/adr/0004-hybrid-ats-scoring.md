@@ -23,11 +23,15 @@ Combine three signals into one score:
 | Signal | Weight |
 |---|--:|
 | Semantic similarity (`all-MiniLM-L6-v2`, document + per-section) | 50% |
-| Keyword overlap (exact + bigrams + priority bonus, after boilerplate stripping) | 30% |
+| Keyword overlap (normalized coverage of exact keywords and priority skill phrases, after boilerplate stripping) | 30% |
 | Structure heuristics (presence of experience, education, skills…) | 20% |
 
 The sentence-transformers model is loaded once via `@lru_cache` and shared with the embedding service, so
 the process holds a single copy.
+
+Priority terms carry twice the weight in both matched and possible coverage.
+Other matching phrases appear as evidence without increasing the score. A keyword
+score of 100 requires complete coverage of the terms that count toward it.
 
 ## Consequences
 

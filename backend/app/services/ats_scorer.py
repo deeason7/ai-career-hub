@@ -465,9 +465,8 @@ def _score_semantic(resume_text: str, jd_text: str) -> tuple[float, dict]:
 def _strip_boilerplate(jd_text: str) -> str:
     """Drop EEO/benefits segments from a JD before keyword extraction.
 
-    Splits on sentence enders and newlines (the request pipeline collapses
-    newlines, so sentences are the reliable unit). If everything matched —
-    a pure-boilerplate input — return the original rather than nothing.
+    Splits on sentence enders and newlines to preserve unpunctuated job
+    requirements. A pure-boilerplate posting keeps its original text.
     """
     segments = re.split(r"(?<=[.!?])\s+|\n+", jd_text)
     kept = [s for s in segments if s and not any(m in s.lower() for m in _BOILERPLATE_MARKERS)]
@@ -524,31 +523,22 @@ def _score_keywords(resume_text: str, jd_text: str) -> tuple[float, list[str], l
         if len(set(p.split())) == 2 and all(_is_phrase_word(w) for w in p.split())
     }
 
-    matched: list[str] = []
-    missing: list[str] = []
-
-    for kw in jd_keywords:
-        if kw in resume_tokens:
-            matched.append(kw)
-        else:
-            missing.append(kw)
-
-    for phrase in jd_phrases:
-        if phrase in resume_bigrams and phrase not in matched:
-            matched.append(phrase)
-
-    priority_matched = sum(1 for kw in matched if kw in PRIORITY_KEYWORDS)
-
     if not jd_keywords:
         return 0.0, [], []
 
-    base_score = len(matched) / max(len(jd_keywords), 1) * 100
-    bonus = min(priority_matched * 2, 10)
-    final_score = min(base_score + bonus, 100)
-
-    # Sort missing: priority keywords first, then alphabetical
+    matched = (jd_keywords & resume_tokens) | (jd_phrases & resume_bigrams)
+    # Recognized skill phrases count toward coverage. Other bigrams provide
+    # match evidence, since incidental word order is a poor requirement signal.
+    scored_terms = jd_keywords | (jd_phrases & PRIORITY_KEYWORDS)
+    earned_terms = scored_terms & matched
+    total_weight = len(scored_terms) + len(scored_terms & PRIORITY_KEYWORDS)
+    earned_weight = len(earned_terms) + len(earned_terms & PRIORITY_KEYWORDS)
+    missing = scored_terms - earned_terms
+    score = round(earned_weight / total_weight * 100, 1)
+    if missing:
+        score = min(score, 99.9)
     missing_sorted = sorted(missing, key=lambda k: (k not in PRIORITY_KEYWORDS, k))
-    return round(final_score, 1), sorted(matched), missing_sorted[:20]
+    return score, sorted(matched), missing_sorted[:20]
 
 
 # --- Structure Scoring ---

@@ -175,11 +175,11 @@ create task state. Their polling routes return `503` for a store outage and `404
 for unknown, expired or foreign tasks. Cover-letter polling reads SQL, maps the
 letter's lowercase status to the uppercase task contract, and has no Redis TTL.
 
-Refinement creates a placeholder revision containing the previous text. QA values
-are populated when the background work completes. There is currently no explicit
-revision failure state; old text alone is **not** evidence of completion. Clients
-must stop polling after a bounded wait and report an unresolved refinement. See
-[the refactoring plan](REFACTORING_PLAN.md) for the lifecycle fix.
+Refinement creates a revision with empty `generated_text`. The background work
+fills in the draft and any available QA results together. A revision with an empty
+draft remains unavailable for activation or branching. Clients stop polling after
+a bounded wait and show the outstanding result. An explicit stored failure state
+and reconciliation of older placeholder rows remain follow-up work.
 
 ---
 
@@ -202,14 +202,17 @@ Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 The response includes `web_proxy`: `ok` when a valid signed client proof
 was verified, otherwise `unverified`. This signal is required by the Vercel
 production readiness gate; it does not replace authentication or datastore checks.
+Production Hugging Face builds stamped by Pipeline also report `source_tree`, the Git tree
+ID of the mirrored `backend/` directory. Clients can omit that expectation for
+local builds and routine monitoring.
 
-Deep warm-up probe. **No auth.** · Rate limit: 30/min. Touches Postgres (`SELECT 1`), Redis (`PING`), the configured vector store, and the shared sentence-transformers encoder. The semantic check performs inference and validates its 384-dimensional output. Blocking vector/model work runs outside the request event loop. Returns `200` with per-dependency status; monitors must inspect the body, since HTTP success alone does not establish readiness.
+Deep warm-up probe. **No auth.** · Rate limit: 30/min. Checks PostgreSQL, Redis (`PING`), the configured vector store, and the shared sentence-transformers encoder. PostgreSQL readiness requires the running build's exact Alembic heads in production and a `SELECT 1` in development. The semantic check performs inference and validates its 384-dimensional output. Blocking vector/model work runs outside the request event loop. The response is `200` with a status for each dependency, so monitors must inspect the body.
 
 ```json
 { "api": "ok", "db": { "status": "ok", "detail": null }, "redis": { "status": "ok", "detail": null }, "vector": { "backend": "qdrant", "status": "ok", "detail": null }, "semantic": { "status": "ok", "model": "all-MiniLM-L6-v2", "detail": null }, "ts": 1751457600 }
 ```
 
-`db.status`, `vector.status`, and `semantic.status` are `ok` | `down`; Redis also permits `disabled` when unconfigured. Dependency failures expose only exception class names in dependency `detail` fields; detailed diagnostics remain in server logs. The December 4 deployment includes `semantic`; earlier builds also labeled v4.4.3 omitted it. Its absence means semantic readiness has not been verified.
+`db.status`, `vector.status`, and `semantic.status` are `ok` | `down`. Redis also permits `disabled` when unconfigured. Failure details contain sanitized error codes or exception class names. `SchemaRevisionMismatch` indicates the database has to reach the build's migration heads before it is ready. The December 4 deployment includes `semantic`. Earlier builds also labeled v4.4.3 omitted it, leaving semantic readiness unverified.
 
 ATS results retain their actual weights in `breakdown`, including Quick Apply results. A model failure uses semantic/keyword/structure weights of `0/0.8/0.2`; successful inference, including a legitimate zero similarity, uses `0.5/0.3/0.2`. Reduced scores are not directly comparable to full scores.
 
@@ -318,10 +321,13 @@ Queue a refinement, optionally branching from a specific prior version. **Auth r
 
 **Body** (`CoverLetterRevisionCreate`)
 ```json
-{ "command": "Make it more concise (3–1000 chars)", "base_version": 2 }
+{ "command": "Make it more concise", "base_version": 2, "request_id": "optional UUID" }
 ```
-`base_version` (optional, ≥ 1) selects the revision to branch from; omit it to refine
-the latest. An unknown `base_version` returns `404` ("Base revision not found.").
+`command` is 3–1000 characters. Omit `base_version` to refine the active letter or
+provide a version number of at least 1. An unknown version returns `404`. A
+version without a completed draft returns `409`. Use the same `request_id` to
+retry the same command and base version. Reusing the key for different inputs
+returns `409`.
 
 **Returns** `202` · `CoverLetterRevisionRead` (poll the revisions list; there is no refinement task ID).
 
@@ -329,7 +335,8 @@ the latest. An unknown `base_version` returns `404` ("Base revision not found.")
 List the revision history (lineage). **Auth required.** → `200` · `list[CoverLetterRevisionRead]`.
 
 #### `POST /cover-letters/{cover_letter_id}/revisions/{version_number}/activate`
-Promote a revision to be the cover letter's active text. **Auth required.** → `200` · `CoverLetterRead`.
+Promote a revision to the cover letter's active text and review. **Auth required.**
+Returns `200` with `CoverLetterRead`, or `409` while the revision has no completed draft.
 
 ---
 
@@ -397,7 +404,12 @@ scrape → extract metadata → research company → ATS score → skill gap →
 
 **Body** (`AgentRequest`)
 ```json
-{ "job_url": "https://… (≥10 chars)", "resume_id": "uuid" }
+{
+  "job_url": "https://example.com/jobs/backend",
+  "resume_id": "owned resume UUID",
+  "save_application": true,
+  "request_id": "client-generated UUID"
+}
 ```
 
 **Returns** `202` with a `task_id`. The final result reports an overall `status` of
@@ -406,13 +418,24 @@ That result status is distinct from the task wrapper’s `SUCCESS`: a completed
 worker can return a partial or failed product workflow. Redis failure at submission
 falls back to an inline `200`.
 
-Quick Apply returns its draft in the task result. It does **not** create a saved
-cover letter, run the saved-letter QA/revision workflow, export a PDF or create a
-tracker entry. Use the saved-letter routes for those capabilities.
+With `save_application: true`, send an HTTP(S) job URL of at most 500 characters
+without credentials and a `request_id`. When a draft is available, one transaction
+saves the draft, posting text and ATS score with a linked wishlist tracker entry.
+The result contains `application.cover_letter_id` and `application.application_id`.
+Use the saved-letter routes to review, refine and export it. QA or other analysis
+may be unavailable in a `partial` result. If saving fails, the result contains
+`save_error`, and any draft remains in the analysis response. The default
+`save_application: false` returns only the analysis.
+
+Retry with the same `request_id` and inputs. A saved request returns `200` with
+`status: "saved"`, the same IDs and the saved draft. Detailed analysis stays in the
+original task result. Reusing a saved key with different inputs or a removed linked
+record returns `409`. Concurrent retries may repeat analysis before one save wins.
 
 #### `GET /agent/task/{task_id}`
-Poll the agent run. **Auth required.** → `200` with `status` and accumulated `steps` ·
-`503` if the task store is unavailable · `404` if the task is unknown/expired.
+Poll an owned agent run. **Auth required.** → `200` with `status` and accumulated
+`steps` · `503` if the task store is unavailable · `404` for an unknown, expired or
+unrelated task.
 
 ---
 
@@ -435,10 +458,13 @@ Create an application entry. **Auth required.**
   "deadline": "2026-06-30 (optional)"
 }
 ```
-`status` defaults to `wishlist`. → `201` · `JobApplicationRead`.
+`status` defaults to `wishlist`. For an entry created as `applied`, the server sets
+`applied_at` when no date is supplied. → `201` · `JobApplicationRead`.
 
 #### `GET /jobs/`
-List applications. **Auth required.** → `200` · `list[JobApplicationRead]`.
+List applications, newest first. **Auth required.** Optional query parameters are
+`status_filter`, `skip` (default `0`), and `limit` (default `20`, maximum `100`).
+→ `200` · `list[JobApplicationRead]`.
 
 #### `GET /jobs/stats`
 Aggregate counts by status for the dashboard. **Auth required.** → `200`.
@@ -449,7 +475,13 @@ Partial update (any subset of fields). **Auth required.**
 **Body** (`JobApplicationUpdate`) — all fields optional: `company`, `role`,
 `job_url`, `status`, `notes`, `applied_at`, `deadline`.
 
-→ `200` · `JobApplicationRead` · `404`.
+`company`, `role`, and `status` require valid nonempty values when supplied.
+Send `null` to clear `job_url`, `notes`, `applied_at`, or `deadline`. When an
+entry first moves to `applied` with no saved or supplied application date, the
+server sets `applied_at`. Subsequent updates keep the stored date unless a new
+value is supplied.
+
+→ `200` · `JobApplicationRead` · `404` · `422`.
 
 #### `DELETE /jobs/{app_id}`
 Delete an application. **Auth required.** → `204`.

@@ -6,7 +6,7 @@ import streamlit as st
 import showcase
 from api_client import API_URL, detail, safe_json
 from components import show_error, show_success
-from session import cookie_set
+from session import cookie_set, start_session
 
 
 def page_auth(cookie_manager) -> None:
@@ -37,17 +37,16 @@ def page_auth(cookie_manager) -> None:
                 if resp is not None:
                     if resp.status_code == 200:
                         data = safe_json(resp, {})
-                        st.session_state.token = data.get("access_token")
-                        if not st.session_state.token:
+                        token = data.get("access_token") if isinstance(data, dict) else None
+                        if not isinstance(token, str) or not token:
                             show_error("Login failed: no token received.")
                             return
                         # Keep the refresh token in server-side session only
                         # (never a browser cookie) so api() can refresh on 401.
-                        st.session_state["refresh_token"] = resp.cookies.get("refresh_token")
-                        cookie_set(cookie_manager, "auth_token", st.session_state.token)
+                        start_session(st.session_state, token, resp.cookies.get("refresh_token"))
+                        cookie_set(cookie_manager, "auth_token", token)
                         # The shared restore path loads /me and lets the user retry
                         # a temporary outage without submitting their password again.
-                        st.session_state.user = None
                         show_success("Logged in!")
                         st.rerun()
                     elif resp.status_code == 503:

@@ -6,25 +6,33 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 const ACCESS_COOKIE = "careerhub_access";
 const REFRESH_COOKIE = "careerhub_refresh";
+const JSON_TYPE = "application/json";
+const MULTIPART = "multipart/form-data";
 const REQUEST_TIMEOUT_MS = 12_000;
+const AI_REQUEST_TIMEOUT_MS = 55_000;
+const SMALL_BODY_LIMIT = 256 * 1024;
+const UPLOAD_BODY_LIMIT = (5 * 1024 + 64) * 1024;
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const JWT = /^[\w-]+\.[\w-]+\.[\w-]+$/;
 const localReadiness = createReadinessProbe();
 const hostedReadiness = createReadinessProbe(Date.now, true);
 const signedReadiness = createReadinessProbe(Date.now, true, true);
+const revokedRefresh = "Token has been revoked. Please log in again.";
 const refreshRejections = new Set([
   "No refresh token provided.",
   "Invalid or expired refresh token. Please log in again.",
-  "Token has been revoked. Please log in again.",
+  revokedRefresh,
   "User account not found or inactive.",
 ]);
 
 type Route = {
   upstream: string;
   method: string;
-  kind?: "login" | "refresh" | "logout";
+  kind?: "register" | "login" | "refresh" | "logout";
   bodyType?: string;
-  query?: string;
+  queryKeys?: string[];
+  timeoutMs?: number;
+  pdf?: boolean;
 };
 
 function matchRoute(request: Request, path: string[]): Route | undefined {
@@ -32,6 +40,7 @@ function matchRoute(request: Request, path: string[]): Route | undefined {
   if (path.length === 2 && path[0] === "session") {
     if (path[1] === "me" && method === "GET") return { upstream: "/auth/me", method };
     if (method !== "POST") return;
+    if (path[1] === "register") return { upstream: "/auth/register", method, kind: "register", bodyType: JSON_TYPE };
     if (path[1] === "login") {
       return { upstream: "/auth/login", method, kind: "login", bodyType: "application/x-www-form-urlencoded" };
     }
@@ -40,25 +49,91 @@ function matchRoute(request: Request, path: string[]): Route | undefined {
     }
   }
 
-  if (path[0] !== "jobs") return;
-  if (path.length === 1 && method === "GET") {
-    const incoming = new URL(request.url).searchParams;
-    const query = new URLSearchParams();
-    for (const key of ["skip", "limit", "status_filter"]) {
-      const value = incoming.get(key);
-      if (value !== null) query.set(key, value);
-    }
-    return { upstream: "/jobs/", method, query: query.size ? "?" + query : "" };
-  }
-  if (path.length === 1 && method === "POST") {
-    return { upstream: "/jobs/", method, bodyType: "application/json" };
-  }
-  if (path.length === 2 && UUID.test(path[1]) && (method === "PATCH" || method === "DELETE")) {
+  const [resource, item, action, version, revisionAction] = path;
+  const upstream = "/" + path.join("/");
+  if (path.length === 1 && method === "GET" && ["jobs", "resumes", "cover-letters"].includes(resource)) {
     return {
-      upstream: "/jobs/" + path[1],
-      method,
-      bodyType: method === "PATCH" ? "application/json" : undefined,
+      upstream: upstream + "/", method,
+      queryKeys: resource === "jobs" ? ["skip", "limit", "status_filter"] : ["skip", "limit"],
     };
+  }
+  if (resource === "jobs") {
+    if (path.length === 1 && method === "POST") return { upstream: "/jobs/", method, bodyType: JSON_TYPE };
+    if (path.length === 2 && UUID.test(item) && (method === "PATCH" || method === "DELETE")) {
+      return { upstream, method, bodyType: method === "PATCH" ? JSON_TYPE : undefined };
+    }
+  }
+  if (resource === "resumes") {
+    if (path.length === 2 && item === "upload" && method === "POST") {
+      return { upstream, method, bodyType: MULTIPART, timeoutMs: AI_REQUEST_TIMEOUT_MS };
+    }
+    if (path.length === 2 && UUID.test(item) && (method === "GET" || method === "DELETE")) {
+      return { upstream, method };
+    }
+    if (path.length === 3 && UUID.test(item) && action === "activate" && method === "PUT") {
+      return { upstream, method };
+    }
+  }
+  if (resource === "analysis" || resource === "agent" || resource === "cover-letters") {
+    const submit = { analysis: "job-match", agent: "analyze", "cover-letters": "generate" }[resource];
+    if (path.length === 2 && item === submit && method === "POST") {
+      return { upstream, method, bodyType: JSON_TYPE, timeoutMs: AI_REQUEST_TIMEOUT_MS };
+    }
+    if (path.length === 3 && item === "task" && UUID.test(action) && method === "GET") {
+      return { upstream, method };
+    }
+  }
+  if (resource === "cover-letters" && UUID.test(item)) {
+    if (path.length === 2 && method === "GET") return { upstream, method };
+    if (path.length === 3 && method === "GET" && (action === "pdf" || action === "revisions")) {
+      return { upstream, method, pdf: action === "pdf" };
+    }
+    if (path.length === 3 && action === "refine" && method === "POST") {
+      return { upstream, method, bodyType: JSON_TYPE };
+    }
+    if (path.length === 5 && action === "revisions" && /^[1-9][0-9]{0,8}$/.test(version)
+      && revisionAction === "activate" && method === "POST") {
+      return { upstream, method };
+    }
+  }
+}
+
+function routeQuery(url: string, keys: string[] = []) {
+  if (!keys.length) return "";
+  const incoming = new URL(url).searchParams;
+  const query = new URLSearchParams();
+  for (const key of keys) {
+    const value = incoming.get(key);
+    if (value !== null) query.set(key, value);
+  }
+  return query.size ? "?" + query : "";
+}
+
+async function readBoundedBody(request: Request, limit: number, signal: AbortSignal) {
+  if (Number(request.headers.get("content-length")) > limit) return undefined;
+  if (!request.body) return new Uint8Array();
+
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(limit);
+  const cancel = () => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener("abort", cancel, { once: true });
+  let size = 0;
+  try {
+    while (true) {
+      signal.throwIfAborted();
+      const { done, value } = await reader.read();
+      signal.throwIfAborted();
+      if (done) return bytes.subarray(0, size);
+      if (size + value.byteLength > limit) {
+        cancel();
+        return undefined;
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
   }
 }
 
@@ -111,8 +186,10 @@ function upstreamFailure(upstream: Response, headers: Headers) {
     400: ["invalid_request", "Check the information you entered."],
     401: ["unauthorized", "Sign in to continue."],
     403: ["forbidden", "This account cannot perform that action."],
-    404: ["not_found", "This application could not be found."],
+    404: ["not_found", "This item could not be found."],
     409: ["conflict", "This change conflicts with an existing record."],
+    413: ["payload_too_large", "This request exceeds the upload size limit."],
+    415: ["invalid_request", "This request has an unsupported format."],
     422: ["invalid_request", "Check the information you entered."],
     429: ["rate_limited", "Too many requests. Wait a moment and try again."],
   };
@@ -136,7 +213,7 @@ export async function handleApi(
   const requireProxy = !readOnly && env.VERCEL && (env.CAREER_HUB_PROXY_KEY || env.VERCEL_ENV === "production");
   const readiness = requireProxy ? signedReadiness : (env.VERCEL ? hostedReadiness : localReadiness);
   const upstreamOrigin = staging?.origin ?? httpOrigin(env.CAREER_HUB_API_ORIGIN, Boolean(env.VERCEL));
-  const outgoing = new Headers({ accept: "application/json" });
+  const outgoing = new Headers({ accept: JSON_TYPE });
   if (staging) outgoing.set(previewTokenHeader, staging.token);
   if (request.method === "GET" && path.length === 1 && path[0] === "readiness") {
     const webConfigured = env.VERCEL_ENV !== "production" || Boolean(webOrigin(request, env));
@@ -157,6 +234,7 @@ export async function handleApi(
   }
   const route = matchRoute(request, path);
   if (!route) return fail(headers, 404, "not_found", "This endpoint could not be found.");
+  if (route.pdf) outgoing.set("accept", "application/pdf");
 
   const origin = webOrigin(request, env);
   if (route.method !== "GET" && (!origin || request.headers.get("origin") !== origin)) {
@@ -166,7 +244,8 @@ export async function handleApi(
   const access = readCookie(request, ACCESS_COOKIE);
   const refresh = readCookie(request, REFRESH_COOKIE);
   const secure = Boolean(env.VERCEL) || Boolean(origin?.startsWith("https:"));
-  if (route.kind !== "login" && route.kind !== "logout" && (route.kind === "refresh" ? !refresh : !access)) {
+  const anonymous = route.kind === "register" || route.kind === "login";
+  if (!anonymous && route.kind !== "logout" && (route.kind === "refresh" ? !refresh : !access)) {
     return fail(headers, 401, "unauthorized", "Sign in to continue.");
   }
 
@@ -188,25 +267,32 @@ export async function handleApi(
     }
     outgoing.set(PROXY_CLIENT_HEADER, client);
   }
-  if (access && route.kind !== "login" && route.kind !== "refresh") outgoing.set("authorization", "Bearer " + access);
+  if (access && !anonymous && route.kind !== "refresh") outgoing.set("authorization", "Bearer " + access);
   if (refresh && (route.kind === "refresh" || route.kind === "logout")) outgoing.set("cookie", "refresh_token=" + refresh);
 
-  let body: string | undefined;
-  if (route.bodyType) {
-    const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-    if (contentType !== route.bodyType) return fail(headers, 415, "invalid_request", "This request has an unsupported format.");
-    outgoing.set("content-type", route.bodyType);
-    body = await request.text();
-  }
-
   try {
-    const upstream = await send(upstreamOrigin + upstreamPath + (route.query ?? ""), {
+    const signal = AbortSignal.timeout(route.timeoutMs ?? REQUEST_TIMEOUT_MS);
+    let body: BodyInit | undefined;
+    if (route.bodyType) {
+      const contentType = request.headers.get("content-type");
+      if (!contentType || contentType.split(";")[0].trim().toLowerCase() !== route.bodyType) {
+        return fail(headers, 415, "invalid_request", "This request has an unsupported format.");
+      }
+      const upload = route.bodyType === MULTIPART;
+      const bytes = await readBoundedBody(request, upload ? UPLOAD_BODY_LIMIT : SMALL_BODY_LIMIT, signal);
+      if (!bytes) return fail(headers, 413, "payload_too_large", "This request exceeds the upload size limit.");
+      // Preserve the multipart boundary and exact bytes across the proxy.
+      outgoing.set("content-type", upload ? contentType : route.bodyType);
+      body = upload ? bytes : new TextDecoder().decode(bytes);
+    }
+
+    const upstream = await send(upstreamOrigin + upstreamPath + routeQuery(request.url, route.queryKeys), {
       method: route.method,
       headers: outgoing,
       body,
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal,
     });
     if (upstream.status === 401) {
       const detail = isJson(upstream) ? (await upstream.json().catch(() => null))?.detail : null;
@@ -214,7 +300,11 @@ export async function handleApi(
         readiness.invalidate(upstreamOrigin);
         return fail(headers, 503, "api_unavailable", "The Career Hub API is temporarily unavailable.");
       }
-      if (route.kind === "refresh") clearSession(headers, secure);
+      if (route.kind === "refresh") {
+        // Another response may already have set cookies for the rotated session.
+        if (detail === revokedRefresh) return fail(headers, 401, "refresh_revoked", "Sign in to continue.");
+        clearSession(headers, secure);
+      }
     }
     if (upstream.status >= 500) readiness.invalidate(upstreamOrigin);
     if (!upstream.ok) return upstreamFailure(upstream, headers);
@@ -222,6 +312,15 @@ export async function handleApi(
     if (route.kind === "logout") {
       clearSession(headers, secure);
       return new Response(null, { status: 204, headers });
+    }
+    if (route.pdf) {
+      if (upstream.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/pdf" || !upstream.body) {
+        return fail(headers, 502, "invalid_download", "The API did not return a PDF.");
+      }
+      headers.set("content-type", "application/pdf");
+      headers.set("content-disposition", 'attachment; filename="cover-letter.pdf"');
+      headers.set("x-content-type-options", "nosniff");
+      return new Response(upstream.body, { status: upstream.status, headers });
     }
     if (upstream.status === 204) return new Response(null, { status: 204, headers });
 

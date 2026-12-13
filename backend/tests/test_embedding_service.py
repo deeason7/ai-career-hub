@@ -94,6 +94,26 @@ def user_id():
     return uuid.uuid4()
 
 
+def test_vector_reads_require_matching_type_and_authorized_source(inject_store, user_id):
+    from app.services.embedding_service import embed_document, get_embedding_stats, retrieve_context
+
+    resume_id, removed_id, letter_id = (uuid.uuid4() for _ in range(3))
+    embed_document(user_id, "resume", resume_id, "Current resume")
+    embed_document(user_id, "resume", removed_id, "Removed resume")
+    embed_document(user_id, "cover_letter", letter_id, "Current cover letter")
+    embed_document(user_id, "resume", letter_id, "Incompatible source type")
+    embed_document(uuid.uuid4(), "resume", resume_id, "Other owner's resume")
+    scopes = {"resume": {str(resume_id)}, "cover_letter": {str(letter_id)}}
+
+    results = retrieve_context(user_id, "resume", owned_sources=scopes)
+    assert {hit["chunk_text"] for hit in results} == {"Current resume", "Current cover letter"}
+    assert get_embedding_stats(user_id, owned_sources=scopes) == {
+        "total_chunks": 2,
+        "chunks_by_type": {"resume": 1, "cover_letter": 1},
+    }
+    assert retrieve_context(user_id, "resume", owned_sources={}) == []
+
+
 @pytest.fixture()
 def source_id():
     return uuid.uuid4()
@@ -148,6 +168,82 @@ class TestBackendParity:
 
         assert first > 0
         assert first == second
+
+    def test_replacing_one_source_type_preserves_others_with_the_same_id(
+        self, inject_store, user_id, source_id
+    ):
+        from app.services import embedding_service as es
+
+        other = uuid.uuid4()
+        first = es.embed_document(user_id, "cover_letter", source_id, _SAMPLE_RESUME * 3)
+        assert first > 1
+        es.embed_document(user_id, "job_description", source_id, _SAMPLE_JD)
+        es.embed_document(other, "cover_letter", source_id, "A different applicant's letter.")
+        assert inject_store.count(user_id) == first + 1
+
+        updated = "Dear hiring manager, please consider my application."
+        assert es.embed_document(user_id, "cover_letter", source_id, updated) == 1
+        results = es.retrieve_context(user_id, _SAMPLE_JD, source_id=source_id)
+        assert len(results) == 2
+        assert {r["source_type"]: r["chunk_text"] for r in results} == {
+            "cover_letter": updated,
+            "job_description": _SAMPLE_JD,
+        }
+
+        assert es.delete_embeddings(user_id, source_id) == 2
+        assert inject_store.count(user_id) == 0
+        assert inject_store.count(other) == 1
+
+    def test_legacy_chunk_is_readable_until_its_source_type_is_replaced(
+        self, inject_store, user_id, source_id
+    ):
+        from app.services import embedding_service as es
+
+        old_text = "Original job description."
+        legacy_doc = {
+            "source_type": "job_description",
+            "source_id": str(source_id),
+            "chunk_index": 0,
+        }
+        vector = _mock_model().encode([old_text]).tolist()[0]
+        if inject_store.name == "chroma":
+            inject_store.upsert(user_id, [f"{source_id}_0"], [vector], [old_text], [legacy_doc])
+        else:
+            inject_store._ensure_collection()
+            models = inject_store._models()
+            old_id = str(uuid.uuid5(es._POINT_NAMESPACE, f"{user_id}:{source_id}:0"))
+            inject_store._get_client().upsert(
+                collection_name=inject_store._name(),
+                points=[
+                    models.PointStruct(
+                        id=old_id,
+                        vector=vector,
+                        payload={**legacy_doc, "user_id": str(user_id), "text": old_text},
+                    )
+                ],
+            )
+
+        es.embed_document(user_id, "cover_letter", source_id, "A new cover letter.")
+        assert inject_store.count(user_id) == 2
+        descriptions = es.retrieve_context(user_id, old_text, source_types=["job_description"])
+        assert [result["chunk_text"] for result in descriptions] == [old_text]
+
+        es.embed_document(user_id, "job_description", source_id, _SAMPLE_JD)
+        descriptions = es.retrieve_context(user_id, _SAMPLE_JD, source_types=["job_description"])
+        assert [result["chunk_text"] for result in descriptions] == [_SAMPLE_JD]
+        assert es.delete_embeddings(user_id, source_id) == 2
+
+    def test_failed_upsert_preserves_previous_source(self, inject_store, user_id, source_id):
+        from app.services import embedding_service as es
+
+        original = "Original cover letter."
+        es.embed_document(user_id, "cover_letter", source_id, original)
+        with patch.object(inject_store, "upsert", side_effect=RuntimeError("store unavailable")):
+            with pytest.raises(RuntimeError, match="store unavailable"):
+                es.embed_document(user_id, "cover_letter", source_id, "Replacement letter.")
+
+        results = es.retrieve_context(user_id, original, source_id=source_id)
+        assert [result["chunk_text"] for result in results] == [original]
 
     def test_source_type_filter(self, inject_store, user_id):
         from app.services import embedding_service as es
@@ -326,26 +422,24 @@ class TestHealthcheck:
         assert "Vector health check failed" in caplog.text
 
 
-# --- cover_letter _chroma_retrieve fallback ---
+# --- Selected résumé context for letter generation ---
 
 
-class TestChromaRetrieveFallback:
-    def test_returns_none_when_empty(self, user_id):
+class TestResumeContext:
+    def test_unindexed_resume_does_not_use_the_other_resume(self, inject_store, user_id):
         from app.services import embedding_service as es
-        from app.services.cover_letter import _chroma_retrieve
+        from app.services.cover_letter import _retrieve_resume_context
 
-        es._store = _chroma_store()
-        assert _chroma_retrieve(user_id, _SAMPLE_JD) is None
+        es.embed_document(user_id, "resume", uuid.uuid4(), _SAMPLE_RESUME)
+        assert _retrieve_resume_context(user_id, uuid.uuid4(), _SAMPLE_JD) is None
 
-    def test_returns_context_when_data_exists(self, user_id, source_id):
+    def test_context_uses_only_the_selected_users_resume(self, inject_store, user_id, source_id):
         from app.services import embedding_service as es
-        from app.services.cover_letter import _chroma_retrieve
+        from app.services.cover_letter import _retrieve_resume_context
 
-        es._store = _chroma_store()
-        es.embed_document(user_id, "resume", source_id, _SAMPLE_RESUME)
+        selected_text = "Built Python services for Acme."
+        es.embed_document(user_id, "resume", source_id, selected_text)
+        es.embed_document(user_id, "resume", uuid.uuid4(), "Managed a coffee shop.")
+        es.embed_document(uuid.uuid4(), "resume", source_id, "Designed book covers.")
 
-        result = _chroma_retrieve(user_id, _SAMPLE_JD)
-        assert result is not None
-        context, chunks_used = result
-        assert isinstance(context, str)
-        assert chunks_used > 0
+        assert _retrieve_resume_context(user_id, source_id, _SAMPLE_JD) == (selected_text, 1)

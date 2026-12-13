@@ -27,8 +27,17 @@ class _Resume:
 
 
 class _CoverLetter:
-    def __init__(self, *, expires_at: datetime | None):
+    def __init__(self, *, expires_at: datetime | None, resume=None):
+        self.id = uuid.uuid4()
+        self.user_id = resume.user_id if resume else uuid.uuid4()
+        self.resume_id = resume.id if resume else uuid.uuid4()
         self.expires_at = expires_at
+
+
+@pytest.fixture(autouse=True)
+def delete_vectors():
+    with patch("app.services.embedding_service.delete_embeddings") as delete:
+        yield delete
 
 
 def _mock_session(resume_rows=None, cl_rows=None):
@@ -230,6 +239,96 @@ def test_cleanup_result_has_correct_keys():
     with patch("app.services.lifecycle.Session", return_value=session):
         result = run_lifecycle_cleanup(MagicMock())
     assert set(result.keys()) == {"deleted_resumes", "deleted_cover_letters"}
+
+
+def test_cleanup_touches_vectors_only_after_sql_commit(delete_vectors):
+    resume = _Resume(is_permanent=False, expires_at=datetime.now(UTC) - timedelta(days=1))
+    letter = _CoverLetter(expires_at=None, resume=resume)
+    session = _mock_session(resume_rows=[resume], cl_rows=[letter])
+
+    def check_commit(user_id, source_id):
+        session.commit.assert_called_once()
+        assert user_id == resume.user_id
+        if source_id == resume.id:
+            raise TimeoutError("vector provider unavailable")
+
+    delete_vectors.side_effect = check_commit
+    with patch("app.services.lifecycle.Session", return_value=session):
+        result = run_lifecycle_cleanup(MagicMock())
+
+    assert {call.args[1] for call in delete_vectors.call_args_list} == {resume.id, letter.id}
+    assert result == {"deleted_resumes": 1, "deleted_cover_letters": 0}
+    session.delete.assert_called_once_with(resume)
+
+
+def test_cleanup_keeps_vectors_when_sql_commit_fails(delete_vectors):
+    resume = _Resume(is_permanent=False, expires_at=datetime.now(UTC) - timedelta(days=1))
+    session = _mock_session(resume_rows=[resume])
+    session.commit.side_effect = RuntimeError("commit failed")
+    with (
+        patch("app.services.lifecycle.Session", return_value=session),
+        pytest.raises(RuntimeError, match="commit failed"),
+    ):
+        run_lifecycle_cleanup(MagicMock())
+    delete_vectors.assert_not_called()
+
+
+@pytest.mark.parametrize("source_type", ["resume", "cover_letter"])
+def test_background_indexers_remove_vectors_written_during_deletion(
+    delete_vectors, monkeypatch, source_type
+):
+    from sqlmodel import Session, SQLModel, create_engine
+
+    from app.api.v1.endpoints import resumes
+    from app.models import CoverLetter, Resume, User
+    from app.services import saved_application
+
+    engine = create_engine("sqlite://")
+    try:
+        SQLModel.metadata.create_all(engine)
+        owner = User(email="retention-owner@example.com", hashed_password="unused")
+        resume = Resume(
+            user_id=owner.id,
+            name="Résumé",
+            original_filename="resume.txt",
+            raw_text="Candidate details",
+        )
+        letter = CoverLetter(user_id=owner.id, resume_id=resume.id, job_description="Job details")
+        with Session(engine) as session:
+            session.add_all([owner, resume, letter])
+            session.commit()
+            owner_id, resume_id, letter_id = owner.id, resume.id, letter.id
+
+        if source_type == "resume":
+            monkeypatch.setattr(resumes, "sync_engine", engine)
+            index = resumes._embed_resume_bg
+            args = (resume_id, "Candidate details")
+            expected_types = ["resume"]
+        else:
+            monkeypatch.setattr(saved_application, "sync_engine", engine)
+            index = saved_application.index_cover_letter
+            args = (letter_id, "Candidate draft", "Job details")
+            expected_types = ["cover_letter", "job_description"]
+
+        def embed(user_id, kind, source_id, _text):
+            assert user_id == owner_id
+            assert source_id == args[0]
+            delete_vectors.assert_not_called()
+            if kind == source_type:
+                with Session(engine) as session:
+                    session.delete(session.get(Resume, resume_id))
+                    session.commit()
+            return 1
+
+        with patch("app.services.embedding_service.embed_document", side_effect=embed) as write:
+            index(uuid.uuid4(), *args)
+            write.assert_not_called()
+            index(owner_id, *args)
+            index(owner_id, *args)
+        assert [call.args[1] for call in write.call_args_list] == expected_types
+        delete_vectors.assert_called_once_with(owner_id, args[0])
+    finally:
+        engine.dispose()
 
 
 # ── reap_stuck_cover_letters ─────────────────────────────────────────────────

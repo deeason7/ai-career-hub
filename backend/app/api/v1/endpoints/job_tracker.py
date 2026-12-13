@@ -10,6 +10,7 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 from app.api.v1.deps import get_current_user
 from app.core.db import get_async_session
 from app.models.job_application import (
+    JOB_STATUSES,
     JobApplication,
     JobApplicationCreate,
     JobApplicationRead,
@@ -19,16 +20,6 @@ from app.models.user import User
 
 router = APIRouter()
 
-VALID_STATUSES = {
-    "wishlist",
-    "applied",
-    "phone_screen",
-    "interview",
-    "offer",
-    "rejected",
-    "accepted",
-}
-
 
 @router.post("/", response_model=JobApplicationRead, status_code=status.HTTP_201_CREATED)
 async def create_application(
@@ -37,12 +28,9 @@ async def create_application(
     session: Annotated[AsyncSession, Depends(get_async_session)],
 ):
     """Create a new job application entry."""
-    if payload.status not in VALID_STATUSES:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Invalid status. Must be one of: {', '.join(VALID_STATUSES)}",
-        )
     job_app = JobApplication(user_id=current_user.id, **payload.model_dump())
+    if job_app.status == "applied" and job_app.applied_at is None:
+        job_app.applied_at = datetime.now(UTC)
     session.add(job_app)
     await session.commit()
     await session.refresh(job_app)
@@ -61,7 +49,11 @@ async def list_applications(
     query = select(JobApplication).where(JobApplication.user_id == current_user.id)
     if status_filter:
         query = query.where(JobApplication.status == status_filter)
-    query = query.order_by(JobApplication.created_at.desc()).offset(skip).limit(limit)
+    query = (
+        query.order_by(JobApplication.created_at.desc(), JobApplication.id.desc())
+        .offset(skip)
+        .limit(limit)
+    )
     result = await session.exec(query)
     return result.all()
 
@@ -85,7 +77,7 @@ async def application_stats(
         .where(JobApplication.user_id == current_user.id)
         .group_by(JobApplication.status)
     )
-    breakdown = {s: 0 for s in VALID_STATUSES}
+    breakdown = dict.fromkeys(JOB_STATUSES, 0)
     for row_status, count in breakdown_result.all():
         breakdown[row_status] = count
 
@@ -100,18 +92,26 @@ async def update_application(
     session: Annotated[AsyncSession, Depends(get_async_session)],
 ):
     """Update any field on a job application (partial update)."""
-    job_app = await session.get(JobApplication, app_id)
-    if not job_app or job_app.user_id != current_user.id:
+    # Serialize updates to the same row so a concurrent status change sees its applied date.
+    result = await session.exec(
+        select(JobApplication)
+        .where(JobApplication.id == app_id, JobApplication.user_id == current_user.id)
+        .with_for_update()
+    )
+    job_app = result.one_or_none()
+    if not job_app:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
-    if payload.status and payload.status not in VALID_STATUSES:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Invalid status. Must be one of: {', '.join(VALID_STATUSES)}",
-        )
     update_data = payload.model_dump(exclude_unset=True)
+    now = datetime.now(UTC)
+    if (
+        update_data.get("status") == "applied"
+        and job_app.status != "applied"
+        and job_app.applied_at is None
+    ):
+        update_data.setdefault("applied_at", now)
     for key, value in update_data.items():
         setattr(job_app, key, value)
-    job_app.updated_at = datetime.now(UTC)
+    job_app.updated_at = now
     session.add(job_app)
     await session.commit()
     await session.refresh(job_app)

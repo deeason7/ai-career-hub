@@ -7,18 +7,30 @@ packages passed `pip-audit` without advisory exclusions, followed by offline mod
 evaluation, on `main` at `e4364e7`.
 [Pipeline and deployment evidence](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
 
-The shared manifest includes PyJWT 2.15.0, LangGraph 1.2.14 / SDK 0.4.6,
+The December 4 deployment used PyJWT 2.15.0, LangGraph 1.2.14 / SDK 0.4.6,
 PyMuPDF 1.28.0, BeautifulSoup 4.15.0, greenlet >=3.5.3 and ReportLab 5.0.0.
 Redis remains 7.4.1 with `limits[redis]`; its separate major upgrade needs review.
-These changes are included in the rebuilt backend deployed on December 4, which
-still reports v4.4.3. No audit of the live container's installed inventory was run.
-The local/AWS legacy profile retains Chroma and is audited before an armed AWS
-release. OS packages, frontend dependencies and individual default-branch alerts
-still need their own reconciliation.
+The December 4 deployment reports v4.4.3. Its image was audited in CI.
+OS packages, frontend dependencies, and default-branch alerts still need review.
 
-The dispositions below describe the October review, including fixes that were
-unreleased at that time. This update supersedes those release-status statements;
-it does not turn historical package versions or alert counts into a current inventory.
+## Hosted JSON dependency update — 2026-12-12
+
+The candidate's hosted image audit identified four `orjson` advisories with no
+fixed PyPI release. The candidate pins LangGraph SDK 0.4.16 and LangSmith 0.16.12,
+which depend on `meteorjson` and fit the current LangGraph and LangChain Core
+requirements. The hosted build verifies the installed image excludes `orjson`
+and continues to audit its full Python package inventory. Embedded Chroma still
+requires `orjson` in the local and AWS legacy profile. That profile requires its
+own dependency remediation before activation.
+[PyPA advisories](https://github.com/pypa/advisory-database/tree/main/vulns/orjson) ·
+[LangGraph release notes](https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.16) ·
+[LangSmith release metadata](https://pypi.org/pypi/langsmith/0.16.12/json)
+
+The Linux hosted build at `1c3dec1` passed the dependency check, offline scoring,
+and the strict package audit. [Candidate pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49049586082)
+
+The sections below record October's package versions, alert counts, and release
+status at the time of review.
 
 [Security](../SECURITY.md) · [Checkpoint](CHECKPOINT.md) · [Refactoring plan](REFACTORING_PLAN.md)
 

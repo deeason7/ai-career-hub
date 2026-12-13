@@ -2,8 +2,8 @@
 
 [Documentation](README.md) / Status · [Try the sample journey](DEMO.md)
 
-**Reviewed December 4, 2026 (UTC).** Production source: `main` at `e4364e7`.
-The API still reports **4.4.3**; the latest tag is also **v4.4.3**.
+The last verified production deployment was `e4364e7` on December 4, 2026 (UTC).
+The latest tag remains **v4.4.3**.
 
 ## Current checkpoint
 
@@ -14,19 +14,29 @@ semantic inference, plus the Streamlit runtime check at 03:22 UTC.
 The [morning Keep Warm run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381)
 passed again at 07:40 UTC. A [later run](https://github.com/deeason7/ai-career-hub/actions/runs/47420030886)
 at **20:35 UTC** passed API/dependency checks but failed the frontend check:
-Streamlit reported itself asleep on all three attempts. No recovery after that
-sample is established here. Open the app and use its wake control if prompted.
-These observations do not guarantee continuous uptime or generation quality.
+Streamlit reported itself asleep on all three attempts. Open the app and use its
+wake control if prompted.
+
+On December 5, the [main pipeline for `702a395`](https://github.com/deeason7/ai-career-hub/actions/runs/47533683718)
+passed its tests and mirrored the backend to Hugging Face. Its combined hosted
+readiness step failed. The [December 10 monitor](https://github.com/deeason7/ai-career-hub/actions/runs/48608990190)
+reported healthy API dependencies and successful lifecycle cleanup. The Streamlit
+runtime check failed. The serving backend revision and browser journey remain
+unverified after the December 5 mirror.
+
+On December 12, [both runtime checks passed at 05:36 UTC](https://github.com/deeason7/ai-career-hub/actions/runs/48937097510).
+The [21:53 UTC monitor](https://github.com/deeason7/ai-career-hub/actions/runs/49030991844)
+passed API and datastore readiness and failed the Streamlit runtime check.
 
 The merge did **not** bump the five version markers or create a new release tag.
 Both the August release and this newer deployment report `4.4.3`. Use the source
 revision and deployment run to distinguish them. Release numbering and changelog
-finalization remain follow-up work; the backend deployment itself is no longer pending.
+finalization remain follow-up work.
 
 | Surface | Current evidence | What a visitor can use |
 |---|---|---|
-| [Streamlit](https://deeason-career.streamlit.app) | Passed early December 4 checks, then reported asleep at 20:35 UTC | Public application workspace; account required; use its wake control if prompted |
-| Hugging Face API | Database, Redis, Qdrant and semantic inference reported `ok`; direct December 4 health GET also returned semantic `ok` | Backend services; health JSON is not the product interface |
+| [Streamlit](https://deeason-career.streamlit.app) | Reported asleep on December 4 at 20:35 UTC and failed the December 10 runtime check | Public application workspace. Use its wake control if prompted. |
+| Hugging Face API | The API and datastores passed the December 10 monitor | Backend health and application services |
 | Protected Vercel preview | Anonymous root requests redirect to Vercel sign-in; configured for read-only readiness without a distinct test API | Diagnostic preview, not a usable alternative to Streamlit |
 | Public Vercel alias | December 4 root GET still returned HTML titled `expo-app` | Old build, not the advertised Career Hub demo |
 
@@ -39,13 +49,38 @@ that scoring works. It described the older API response; current direct API prob
 now include semantic health. An old preview URL or deployment can still show older
 behavior. No new authenticated Vercel browser check was performed for this update.
 
-The Next.js implementation covers sessions and tracker operations against isolated
-services. The hosted read-only preview intentionally disables those operations.
-Registration, résumé upload, analysis, saved-letter review/refinement and PDF export
-still need frontend parity before promotion. See the [preview scope](../web/README.md)
-and [operating plan](VERCEL_IMPLEMENTATION_PLAN.md).
+The default hosted preview restricts the proxy to readiness. A protected preview
+with a separate API is required to test applicant workflows before promotion.
+[Preview setup](../web/README.md#preview) · [Operating plan](VERCEL_IMPLEMENTATION_PLAN.md)
 
-### Latest verification
+### Local release candidate
+
+The Next.js candidate includes registration, résumé management, job match and
+interview feedback, saved cover letters with review, revisions and PDF export,
+and the tracker. URL-based Quick Apply saves a draft with a linked wishlist
+entry. Pasted postings use Job Match and the manual drafting flow.
+[Feature matrix](../web/README.md#why-vercel-is-being-considered)
+
+The candidate also removes vectors after document deletion and expiry, filters
+retrieval through current SQL records, and consumes refresh tokens atomically
+while Redis is healthy. Local Node 24 build, TypeScript and 32 web tests passed.
+The Streamlit suite passed 85 tests. Local retention and refresh tests used
+isolated SQLite, vector adapters and a Redis test double.
+
+At `1c3dec1`, the Linux Pipeline passed 426 PostgreSQL-backed tests with eight
+expected live-provider failures, the Streamlit suite, the hosted image audit,
+and offline model scoring. The browser run passed against disposable PostgreSQL,
+Redis and Qdrant. It used deterministic responses for generation and refinement.
+[Linux Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49049586082) ·
+[Browser workflow](https://github.com/deeason7/ai-career-hub/actions/runs/49049586138)
+
+Promotion still requires a protected hosted browser run with synthetic data
+and the configured test provider. The default Vercel request
+limit is below the backend's 5 MiB file limit. Select and verify an upload path
+on the target plan before assigning the public domain.
+[Upload options](../web/README.md#résumé-upload-on-vercel)
+
+### Deployment baseline verification
 
 | Check | Result | Scope |
 |---|---|---|
@@ -171,10 +206,10 @@ with any reported measurement.
 - Human calibration of the cover-letter judge and claim-level groundedness.
 - The structure-scoring channel across varied résumé layouts; the current corpus
   deliberately holds structure constant.
-- A saved application flow starting in Quick Apply. Its draft currently remains
-  separate from saved-letter QA, revisions, export, and automatic tracking.
-- Reliable persisted failure states for refinements; background failure can leave
-  an old-text placeholder with no QA result.
+- The candidate's registration-to-application journey in a protected hosted
+  browser, including saved Quick Apply, PDF export and the résumé upload boundary.
+- Reliable persisted failure states for refinements and reconciliation of legacy
+  old-text placeholders.
 - Complete tracker editing in Streamlit. Existing entries expose status/deadline
   updates; company, role and note fields are editable through the API but not that UI.
 

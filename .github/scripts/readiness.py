@@ -15,6 +15,7 @@ MAX_BODY_BYTES = 1024 * 1024
 MAX_REDIRECTS = 5
 REQUEST_TIMEOUT = 30.0
 LEGACY_SEMANTIC_VERSION = "4.4.3"
+SOURCE_TREE_PATTERN = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 
 
 class ProbeError(ValueError):
@@ -148,6 +149,7 @@ def probe(
     expected_version: str | None,
     *,
     vercel_url: str | None = None,
+    expected_source_tree: str | None = None,
     allow_missing_semantic: bool = False,
     require_redis: bool = False,
     report_version: bool = False,
@@ -182,6 +184,14 @@ def probe(
                             state if state in ("ok", "disabled", "down") else "unverified"
                         )
                     diagnostic["dependencies"] = signals
+                    source_tree = body.get("source_tree")
+                    if isinstance(source_tree, str) and SOURCE_TREE_PATTERN.fullmatch(source_tree):
+                        diagnostic["source_tree"] = source_tree
+                if expected_source_tree is not None:
+                    if "source_tree" not in diagnostic:
+                        problems.append("source tree is missing or invalid")
+                    elif diagnostic["source_tree"] != expected_source_tree:
+                        problems.append("source tree: release mismatch")
                 legacy_missing = (
                     allow_missing_semantic and isinstance(body, dict) and "semantic" not in body
                 )
@@ -255,6 +265,7 @@ def main() -> int:
     parser.add_argument("--frontend-url")
     parser.add_argument("--vercel-url", help="Public Next.js deployment URL")
     parser.add_argument("--expected-version")
+    parser.add_argument("--expected-source-tree", help="Git tree ID of the mirrored backend")
     parser.add_argument("--report-version", action="store_true")
     parser.add_argument("--require-redis", action="store_true")
     parser.add_argument("--attempts", type=int, default=3)
@@ -272,7 +283,12 @@ def main() -> int:
         parser.error("attempts must be positive and retry-delay must be nonnegative")
     if not math.isfinite(args.request_timeout) or args.request_timeout <= 0:
         parser.error("request-timeout must be finite and positive")
-    if args.expected_version and args.allow_missing_semantic:
+    if args.expected_source_tree is not None:
+        if not args.api_base:
+            parser.error("--expected-source-tree requires --api-base")
+        if not SOURCE_TREE_PATTERN.fullmatch(args.expected_source_tree):
+            parser.error("--expected-source-tree must be a full lowercase hexadecimal Git tree ID")
+    if (args.expected_version or args.expected_source_tree) and args.allow_missing_semantic:
         parser.error("release validation requires the semantic health signal")
     for base in (args.api_base, args.frontend_url, args.vercel_url):
         if base:
@@ -301,6 +317,7 @@ def main() -> int:
             args.frontend_url if not checks.get("frontend", {}).get("ok") else None,
             args.expected_version,
             vercel_url=args.vercel_url if not checks.get("vercel", {}).get("ok") else None,
+            expected_source_tree=args.expected_source_tree,
             allow_missing_semantic=args.allow_missing_semantic,
             require_redis=args.require_redis,
             report_version=args.report_version,

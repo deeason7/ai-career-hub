@@ -1,5 +1,6 @@
 """Refresh-token rotation and logout revocation (single-use refresh, access deny-list)."""
 
+import asyncio
 import uuid
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -11,7 +12,7 @@ PASSWORD = "Testpassword99!"
 
 
 class _FakeRedis:
-    """In-memory stand-in for the revocation deny-list (setex/exists only)."""
+    """In-memory stand-in for the revocation deny-list."""
 
     def __init__(self) -> None:
         self._keys: set[str] = set()
@@ -19,13 +20,36 @@ class _FakeRedis:
     async def setex(self, key: str, ttl: int, value: str) -> None:
         self._keys.add(key)
 
+    async def set(self, key: str, value: str, *, ex: int, nx: bool) -> bool | None:
+        if nx and key in self._keys:
+            return None
+        self._keys.add(key)
+        return True
+
     async def exists(self, key: str) -> int:
         return 1 if key in self._keys else 0
 
 
+class _ConcurrentRedis(_FakeRedis):
+    """Hold both requests at the revocation check before either can finish."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._barrier = asyncio.Barrier(2)
+
+    async def set(self, key: str, value: str, *, ex: int, nx: bool) -> bool | None:
+        await self._barrier.wait()
+        return await super().set(key, value, ex=ex, nx=nx)
+
+    async def exists(self, key: str) -> int:
+        present = await super().exists(key)
+        await self._barrier.wait()
+        return present
+
+
 @contextmanager
 def _fake_denylist():
-    """Back revoke_token/is_token_revoked with one shared in-memory store."""
+    """Back the revocation helpers with one shared in-memory store."""
     with patch("app.core.security._get_redis", return_value=_FakeRedis()):
         yield
 
@@ -42,10 +66,10 @@ async def _register_and_login(client: AsyncClient) -> tuple[str, str]:
 
 
 async def _refresh(client: AsyncClient, refresh_token: str):
-    """POST /refresh with exactly the given cookie (reset the jar to avoid bleed)."""
-    client.cookies.clear()
-    client.cookies.set("refresh_token", refresh_token)
-    return await client.post("/api/v1/auth/refresh")
+    """POST /refresh with exactly the given cookie, regardless of the jar."""
+    return await client.post(
+        "/api/v1/auth/refresh", headers={"cookie": f"refresh_token={refresh_token}"}
+    )
 
 
 @pytest.mark.asyncio
@@ -75,6 +99,23 @@ async def test_old_refresh_token_rejected_after_rotation(client: AsyncClient):
         assert (await _refresh(client, refresh)).status_code == 200
         # Re-presenting the now rotated-out token must be refused.
         assert (await _refresh(client, refresh)).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_concurrent_refresh_issues_one_replacement(client: AsyncClient):
+    _, refresh = await _register_and_login(client)
+
+    with patch("app.core.security._get_redis", return_value=_ConcurrentRedis()):
+        async with asyncio.timeout(10):
+            first, second = await asyncio.gather(
+                _refresh(client, refresh), _refresh(client, refresh)
+            )
+
+    winner, loser = sorted((first, second), key=lambda response: response.status_code)
+    assert winner.status_code == 200
+    assert winner.cookies.get("refresh_token") not in (None, refresh)
+    assert loser.status_code == 401
+    assert "set-cookie" not in loser.headers
 
 
 @pytest.mark.asyncio

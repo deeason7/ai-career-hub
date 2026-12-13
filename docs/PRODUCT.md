@@ -56,13 +56,12 @@ not substitutes for measured reductions in effort or increases in completion.
    Manual entries can include notes. The Streamlit UI does not yet edit an existing
    entry's company, role or notes, even though the API supports those fields.
 
-Quick Apply offers a second entry point: a public job URL triggers fetching,
-metadata extraction, company research, scoring, gaps, drafting, and interview
-questions. It currently returns an analysis result with a draft rather than a
-saved cover-letter record. Its draft does not pass through the saved-letter QA,
-revision, PDF, and auto-tracker flow. Unifying these paths is the clearest future
-refactoring opportunity: one reviewable application record from either entry point.
-Job sites that require login or block fetching may need a pasted description instead.
+Quick Apply starts fetching, metadata extraction, company research, scoring,
+drafting, and interview preparation from a public job URL. In the verified hosted
+flow, the draft stays in the analysis result. The local release candidate saves a
+usable draft and linked tracker entry together and opens the saved letter for
+review, refinement, and PDF export. Candidates can paste a description into Job
+Match and Cover Letter when the source site blocks fetching. [Release evidence](PROJECT_STATUS.md)
 
 ## Measuring user value
 
@@ -112,8 +111,9 @@ Do not fill that measurement with an invented percentage or the product's own QA
 
 ## Priorities after the cleanup checkpoint
 
-1. **One application record across entry points.** Connect Quick Apply to the saved
-   drafting/review/tracker workflow with explicit transitions and visible failures.
+1. **One application record across entry points.** Verify the local URL-to-saved
+   Quick Apply flow on a protected preview. Extend it to pasted postings and
+   decide which analysis results to retain for later review.
 2. **Trustworthy completion states.** Make interrupted generation and failed
    refinements distinguishable from usable drafts; preserve user work on retries.
 3. **An evidence-led demonstration.** Use a repeatable synthetic task to show the
@@ -121,6 +121,5 @@ Do not fill that measurement with an invented percentage or the product's own QA
 4. **Calibrated feedback.** Extend structure coverage in scoring evaluations and
    compare the letter judge with independent human labels.
 
-These are future changes, not work completed by documentation cleanup. The
-[status page](PROJECT_STATUS.md) records the current release and verification limits;
-[architecture decisions](adr/README.md) describe the constraints a refactor must preserve.
+The status page records release evidence. The architecture decisions describe
+constraints for the next changes. [Status](PROJECT_STATUS.md) · [Architecture decisions](adr/README.md)

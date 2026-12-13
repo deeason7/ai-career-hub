@@ -71,6 +71,18 @@ textarea { resize: vertical; }
 .row-actions button:hover { background: var(--indigo-light); }
 .row-actions button.delete { color: var(--danger); }
 .pagination { justify-content: center; border-top: 1px solid var(--line); padding: 1rem; }
+.workspace-nav, .feature-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.workspace-nav { margin-bottom: 1.75rem; }
+.feature-stack { display: grid; gap: 1rem; min-width: 0; }
+.feature-stack h1 { margin-bottom: .55rem; }
+.feature-stack .form > button, .feature-stack > button { justify-self: start; }
+.feature-actions [aria-pressed="true"], .letter-list [aria-current="true"] { background: var(--indigo-light); border-color: #aeb3eb; }
+.feature-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.letter-list { display: grid; gap: .55rem; list-style: none; margin: 0; padding: 0; }
+.letter-list button { max-width: 100%; white-space: normal; text-align: start; overflow-wrap: anywhere; }
+.workflow-text, .resume-details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.resume-details { margin-top: 1rem; }
+.resume-details pre { font: inherit; max-height: 32rem; overflow: auto; }
 @media (max-width: 43rem) {
   .sign-in { grid-template-columns: 1fr; }
   .account > span { display: none; }
@@ -79,6 +91,6 @@ textarea { resize: vertical; }
 }
 @media (max-width: 28rem) {
   .shell { width: calc(100% - 1.5rem); }
-  .fields { grid-template-columns: 1fr; }
+  .fields, .feature-grid { grid-template-columns: 1fr; }
   .section-header, .list-header { align-items: start; flex-direction: column; }
 }

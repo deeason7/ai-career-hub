@@ -6,6 +6,7 @@ import requests
 import streamlit as st
 
 from api_client import api, safe_json
+from components import resume_labels, resume_selectbox
 from ui import (
     chip_row,
     empty_state,
@@ -53,6 +54,18 @@ def _steps_line(steps: dict) -> str:
     return " · ".join(parts)
 
 
+def _save_analysis(data: object, submission: dict | None) -> None:
+    if not (
+        isinstance(data, dict)
+        and isinstance(data.get("ats"), dict)
+        and isinstance(data.get("skill_gap"), dict)
+        and isinstance(data.get("interview_questions"), list)
+    ):
+        st.session_state["jm_error"] = "The server returned an incomplete analysis. Run it again."
+        return
+    st.session_state["job_match_result"] = {"analysis": data, "submission": submission}
+
+
 def _analysis_status() -> None:
     """One poll tick — runs inside a fragment so only this block re-renders."""
     task = st.session_state.get("jm_task")
@@ -60,6 +73,8 @@ def _analysis_status() -> None:
         return
     elapsed = time.time() - task["started"]
     http_status, payload = poll_task(f"/analysis/task/{task['task_id']}")
+    if not isinstance(payload, dict):
+        payload = {}
     outcome = poll_outcome(http_status, payload.get("status"), elapsed, _TASK_TIMEOUT_S)
 
     if outcome == "running":
@@ -73,7 +88,7 @@ def _analysis_status() -> None:
     # Terminal state: stop polling and hand control back to a full-page run.
     st.session_state.pop("jm_task", None)
     if outcome == "done":
-        st.session_state["job_match_result"] = payload.get("result") or {}
+        _save_analysis(payload.get("result"), task.get("submission"))
     elif outcome == "failed":
         st.session_state["jm_error"] = payload.get("error") or _OUTCOME_ERRORS["failed"]
     else:
@@ -98,28 +113,21 @@ def page_job_match() -> None:
             nav_to("resumes")
         return
 
-    resume_options = {r["name"]: r["id"] for r in resumes}
-    active = next((r["name"] for r in resumes if r["is_active"]), list(resume_options.keys())[0])
-    selected_name = st.selectbox(
-        "Resume",
-        list(resume_options.keys()),
-        index=list(resume_options.keys()).index(active),
-    )
-    selected_id = resume_options[selected_name]
-
+    selected_id = resume_selectbox(resumes, key="job_match_resume_id")
     jd = job_description_input("job_match", height=260)
 
     in_flight = bool(st.session_state.get("jm_task"))
-    if st.button("🔍 Analyze", type="primary", disabled=in_flight):
+    if st.button("🔍 Analyze", type="primary", disabled=in_flight or selected_id is None):
         if not jd.strip():
             show_error("Please paste a job description.")
             return
+        submission = {"resume_id": selected_id, "job_description": jd}
         with loading("Submitting analysis…"):
             try:
                 resp = api(
                     "post",
                     "/analysis/job-match",
-                    json={"resume_id": selected_id, "job_description": jd},
+                    json=submission,
                     timeout=_SUBMIT_TIMEOUT_S,
                 )
             except requests.exceptions.Timeout:
@@ -133,13 +141,21 @@ def page_job_match() -> None:
                 return
 
         if resp.status_code == 202:
-            task_id = safe_json(resp, {}).get("task_id")
-            st.session_state["jm_task"] = {"task_id": task_id, "started": time.time()}
+            task = safe_json(resp, {})
+            task_id = task.get("task_id") if isinstance(task, dict) else None
+            if not isinstance(task_id, str) or not task_id:
+                show_error("The server did not return a task ID. Run the analysis again.")
+                return
+            st.session_state["jm_task"] = {
+                "task_id": task_id,
+                "started": time.time(),
+                "submission": submission,
+            }
             st.session_state.pop("job_match_result", None)
             st.rerun()
         elif resp.status_code == 200:
             # Degraded inline mode — the backend computed everything in this request.
-            st.session_state["job_match_result"] = safe_json(resp, {})
+            _save_analysis(safe_json(resp, {}), submission)
         else:
             error_state(resp)
             return
@@ -153,15 +169,35 @@ def page_job_match() -> None:
     if jm_error:
         show_error(jm_error)
 
-    # Rendered from state, outside the click branch, so the analysis survives
-    # reruns (tweaking the JD or switching resumes no longer wipes it).
-    data = st.session_state.get("job_match_result")
-    if data:
-        _render_analysis(data)
+    completed = st.session_state.get("job_match_result")
+    if not completed:
+        return
+    submission = completed.get("submission")
+    if not submission:
+        st.info("Run the analysis again to link the results to a resume and posting.")
+        return
+
+    analyzed_id = submission["resume_id"]
+    analyzed_label = resume_labels(resumes).get(analyzed_id)
+    if analyzed_label:
+        st.caption(f"Analyzed resume: {analyzed_label}")
+    else:
+        st.warning("The analyzed resume is no longer available. Select a resume and analyze again.")
+    if analyzed_id != selected_id or submission["job_description"] != jd:
+        st.info("Inputs changed. The results and draft use the original analysis inputs.")
+        with st.expander("View the analyzed job description"):
+            st.text(submission["job_description"])
+
+    _render_analysis(completed["analysis"])
+
+    st.divider()
+    if st.button("✉️ Write a cover letter for this JD", type="primary", disabled=not analyzed_label):
+        st.session_state["cover_letter_match"] = submission.copy()
+        nav_to("cover_letter")
 
 
 def _render_analysis(data: dict) -> None:
-    """Render the combined analysis result in three tabs, plus the next step."""
+    """Render the combined analysis result in three tabs."""
     ats = data.get("ats", {})
     skill_gap = data.get("skill_gap", {})
     questions = data.get("interview_questions", [])
@@ -247,15 +283,3 @@ def _render_analysis(data: dict) -> None:
                 st.markdown(f"**{i}.** {q}")
         else:
             st.info("No interview questions generated. Try again with a more detailed JD.")
-
-    st.divider()
-    h1, h2 = st.columns([1, 1])
-    with h1:
-        if st.button(
-            "✉️ Write a cover letter for this JD",
-            type="primary",
-            use_container_width=True,
-        ):
-            nav_to("cover_letter")
-    with h2:
-        st.caption("Your pasted job description carries over automatically.")
