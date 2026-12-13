@@ -4,10 +4,14 @@ name: Keep Warm
 # provider page does not prove the app is serving the expected responses.
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "17 */4 * * *"
     - cron: "0 3 * * *"
   workflow_dispatch:
     inputs:
+      require-demo:
+        description: Require the public demo and complete its sample match
+        type: boolean
+        default: false
       run-cleanup:
         description: Run production document cleanup from main
         type: boolean
@@ -18,11 +22,11 @@ permissions:
 
 env:
   API_BASE: ${{ vars.FREE_API_BASE || 'https://deeason-careerhub.hf.space' }}
-  FRONTEND_URL: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
 
 jobs:
   api-readiness:
     name: API and datastores
+    if: github.event_name != 'schedule' || github.event.schedule == '17 */4 * * *'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -36,23 +40,15 @@ jobs:
         run: |
           timeout 150s python .github/scripts/readiness.py \
             --api-base "$API_BASE" --require-redis --report-version \
-            --allow-missing-semantic --request-timeout 15 --retry-delay 15
+            --attempts 5 --request-timeout 15 --retry-delay 15
 
-  frontend-readiness:
-    name: Streamlit runtime
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-      - name: Validate frontend runtime
-        run: |
-          timeout 150s python .github/scripts/readiness.py \
-            --frontend-url "$FRONTEND_URL" --request-timeout 15 --retry-delay 15
+  frontend-browser:
+    name: Public Streamlit browser
+    if: github.event_name != 'schedule' || github.event.schedule == '17 */4 * * *'
+    uses: ./.github/workflows/streamlit-browser.yml
+    with:
+      url: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
+      require_demo: ${{ vars.STREAMLIT_DEMO_REQUIRED == 'true' || inputs.require-demo == true }}
 
   cleanup:
     name: Lifecycle cleanup
