@@ -7,12 +7,25 @@ from careerhub_frontend import showcase
 from careerhub_frontend.api_client import API_URL, detail, safe_json
 from careerhub_frontend.components import show_error, show_success
 from careerhub_frontend.session import cookie_set, start_session
+from careerhub_frontend.views.demo import ACTIVE_KEY
 
 
 def page_auth(cookie_manager) -> None:
-    # First arrival gets the product story full-screen; ✕ drops into sign-in.
-    showcase.render_overlay()
     st.title("🚀 AI Career Hub")
+    demo, account = st.columns([2, 3])
+    with demo:
+        st.subheader("Try the app")
+        st.write("Explore the workspace with sample data. No account needed.")
+        if st.button("Request demo", type="primary"):
+            st.session_state[ACTIVE_KEY] = True
+            st.rerun()
+    with account:
+        st.subheader("Sign in")
+        _account_forms(cookie_manager)
+    showcase.render()
+
+
+def _account_forms(cookie_manager) -> None:
     tab_login, tab_register = st.tabs(["🔐 Login", "📝 Register"])
 
     with tab_login:
@@ -96,6 +109,3 @@ def page_auth(cookie_manager) -> None:
                         )
                     else:
                         show_error(detail(resp, "Registration failed."))
-
-    # The product story scrolls below the sign-in card — the landing is the demo.
-    showcase.render()

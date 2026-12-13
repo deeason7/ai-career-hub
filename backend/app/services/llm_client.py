@@ -7,6 +7,7 @@ validation and automatic retry logic.
 import logging
 import time
 from collections.abc import Callable
+from functools import lru_cache
 from typing import TypeVar
 
 from pydantic import BaseModel, ValidationError
@@ -67,6 +68,50 @@ def _get_client():
         logger.info("Instructor client: Ollama (%s)", _active_model)
 
     return _client, _active_model
+
+
+@lru_cache(maxsize=1)
+def _get_demo_client():
+    """Use the configured provider with a separate, single-attempt client."""
+    import instructor
+
+    from app.core.config import settings
+
+    if settings.USE_GROQ:
+        from groq import Groq
+
+        client = Groq(api_key=settings.GROQ_API_KEY, timeout=15.0, max_retries=0)
+        return instructor.from_groq(client, mode=instructor.Mode.JSON), settings.GROQ_LLM_MODEL
+
+    from openai import OpenAI
+
+    client = OpenAI(
+        base_url=f"{settings.OLLAMA_BASE_URL}/v1", api_key="ollama", timeout=15.0, max_retries=0
+    )
+    return instructor.from_openai(client, mode=instructor.Mode.JSON), settings.OLLAMA_LLM_MODEL
+
+
+def call_demo_structured(
+    *,
+    response_model: type[T],
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float = 0.3,
+    max_retries: int = 1,
+) -> T:
+    """Make one capped model attempt for a fixed public demo fixture."""
+    client, model = _get_demo_client()
+    return client.chat.completions.create(
+        model=model,
+        response_model=response_model,
+        max_retries=min(1, max_retries),
+        max_tokens=1800,
+        temperature=temperature,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    )
 
 
 def _rate_limit_errors() -> tuple[type[Exception], ...]:

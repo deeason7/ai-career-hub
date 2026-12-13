@@ -26,7 +26,7 @@ def _parse_failed(resume_body: dict) -> bool:
         return False
 
 
-def _render_analysis(parsed: dict) -> None:
+def render_analysis(parsed: dict) -> None:
     """Readable view of the LLM-parsed resume; the shape varies, so render defensively."""
     if parsed.get("parse_failed"):
         st.warning(
@@ -162,6 +162,6 @@ def page_resumes() -> None:
             if st.session_state.get(analysis_key):
                 analysis_resp = api("get", f"/resumes/{r['id']}/analysis")
                 if analysis_resp.status_code == 200:
-                    _render_analysis(safe_json(analysis_resp, {}))
+                    render_analysis(safe_json(analysis_resp, {}))
                 else:
                     show_error(detail(analysis_resp, "No analysis available."))

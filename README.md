@@ -37,6 +37,12 @@ savings and hiring improvements have not yet been measured.
 
 ## Try your first application
 
+Open the app and choose **Request demo** to analyze a fictional résumé, compare
+sample postings, and try letter generation or résumé tailoring without an account.
+Choose **Sign in** for the saved workspace. [Open Career Hub](https://deeason-career.streamlit.app)
+
+### Saved workspace
+
 1. **[Open Career Hub](https://deeason-career.streamlit.app)** and register. If
    Streamlit shows a sleep page, use its wake button and wait for the workspace.
 2. **Upload a résumé in Resumes.** Try the [fictional Python résumé](backend/evals/datasets/resumes/backend_python.txt)

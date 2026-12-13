@@ -73,11 +73,11 @@ def _build_llm():
         )
 
 
-def _parse_via_instructor(raw_text: str) -> ParsedResume:
+def _parse_via_instructor(raw_text: str, *, call_model=None) -> ParsedResume:
     """Groq path: schema-validated extraction through the shared instructor client."""
     from app.services.llm_client import call_structured  # noqa: PLC0415
 
-    extraction = call_structured(
+    extraction = (call_model or call_structured)(
         response_model=ResumeExtraction,
         system_prompt=_PARSE_SYSTEM_PROMPT,
         user_prompt=raw_text[:4000],
@@ -108,8 +108,11 @@ def _parse_via_langchain(raw_text: str) -> ParsedResume:
     return ParsedResume(**data)
 
 
-def parse_resume(raw_text: str) -> ParsedResume:
+def parse_resume(raw_text: str, *, call_model=None) -> ParsedResume:
     from app.core.config import settings  # noqa: PLC0415
+
+    if call_model is not None:
+        return _parse_via_instructor(raw_text, call_model=call_model)
 
     # This was the one Groq feature still doing manual json.loads on raw LLM
     # output — instructor first, then the legacy path as a second chance, and

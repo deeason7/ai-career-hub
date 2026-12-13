@@ -16,6 +16,7 @@ from careerhub_frontend.session import bind_account, cookie_get, cookie_remove, 
 from careerhub_frontend.views.agent import page_agent
 from careerhub_frontend.views.cover_letter import page_cover_letter
 from careerhub_frontend.views.dashboard import page_dashboard
+from careerhub_frontend.views.demo import ACTIVE_KEY, page_demo
 from careerhub_frontend.views.job_match import page_job_match
 from careerhub_frontend.views.job_tracker import page_job_tracker
 from careerhub_frontend.views.legal import page_legal
@@ -31,6 +32,10 @@ st.set_page_config(
 # App-wide look: pill buttons, card shadows, focus rings, the score ring and
 # pipeline styles. Injected before routing so the login screen gets it too.
 ui.inject_theme()
+
+if st.session_state.get(ACTIVE_KEY):
+    page_demo()
+    st.stop()
 
 cookie_manager = CookieController()
 
