@@ -23,7 +23,10 @@ function fixtureBrowser(pages, requests = []) {
         const url = new URL(route.request().url());
         assert.equal(url.origin, origin);
         requests.push(url.pathname);
-        await route.fulfill({ contentType: "text/html", body: pages[url.pathname] ?? "" });
+        await route.fulfill({
+          contentType: "text/html; charset=utf-8",
+          body: pages[url.pathname] ?? "",
+        });
       });
       return context;
     },
@@ -65,6 +68,7 @@ test("the public path uses the sample match in an app iframe instead of the mode
   }, requests);
   const result = await probeBrowser(fixture, origin, { timeoutMs: 5_000, requireDemo: true });
   assert.equal(result.status, "demo-ready");
+  assert.ok(requests.includes("/demo"));
   assert.ok(requests.includes("/match"));
   assert.ok(!requests.includes("/analyze"));
 });

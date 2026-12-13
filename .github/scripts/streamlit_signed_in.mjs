@@ -50,12 +50,14 @@ try {
     await form.getByRole("textbox", { name: "Email", exact: true }).fill(email);
     await form.getByLabel("Password", { exact: true }).fill(password);
     await form.getByRole("button", { name: "Login", exact: true }).click();
-    await button(/I Understand|Never Show Again/).waitFor({ timeout: 8_000 }).then(
-      () => button(/I Understand|Never Show Again/).click(),
-      () => {},
-    );
-    const tour = button(/Maybe later/i);
-    if (await tour.isVisible()) await tour.click();
+    await button(/I Understand/).click();
+    const title = page.getByTestId("stMain").locator("h1");
+    const home = title.filter({ hasText: /Home$/ });
+    const tracker = title.filter({ hasText: /Tracker$/ });
+    await home.or(tracker).first().waitFor();
+    // After accepting the terms, a new Home session opens its tour dialog on
+    // the next render. Wait for its dismiss button before using the sidebar.
+    if (await home.isVisible()) await button(/^Maybe later$/).click();
     await nav(/Resumes/).waitFor();
   };
 
@@ -67,6 +69,7 @@ try {
   await page.locator('input[type="file"]').setInputFiles({
     name: "sample-resume.txt", mimeType: "text/plain", buffer: resume,
   });
+  await page.getByText("sample-resume.txt", { exact: true }).waitFor();
   await button(/Upload & Parse/).click();
   await button(/View Analysis/).click();
   await page.getByText(/Built an internal FastAPI service backed by PostgreSQL/).first().waitFor();
