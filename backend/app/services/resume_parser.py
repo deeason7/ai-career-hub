@@ -46,7 +46,7 @@ Schema:
 }}
 
 Resume Text:
-{{resume_text}}
+{resume_text}
 
 JSON Output:"""
 

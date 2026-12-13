@@ -2,16 +2,16 @@
 # Production stack: docker-compose.prod.yml (ECR images, awslogs, nginx-only ingress)
 #
 # Quick reference:
-#   docker compose up -d              Start all services
-#   docker compose run --rm test      Run lint + tests
-#   docker compose exec api bash      Shell into running API container
-#   docker compose logs -f api        Tail API logs
+#   make up      Start the development services
+#   make test    Run lint and tests
+#   make shell   Shell into the API container
+#   make logs    Tail API logs
 services:
   # ─── PostgreSQL ───────────────────────────────────────────
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    environment:
+    environment: &dev-postgres
       POSTGRES_USER: ${POSTGRES_USER:-careerhub_admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-4oJ7TDoGIXsEgC7Pw748gXQT75UU3JBT}
       POSTGRES_DB: ${POSTGRES_DB:-careerhub}
@@ -20,7 +20,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-careerhub_admin} -d ${POSTGRES_DB:-careerhub}"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -57,8 +57,9 @@ services:
       context: ./backend
       dockerfile: Dockerfile.dev
     restart: unless-stopped
-    env_file: ./backend/.env
+    env_file: ${CAREERHUB_ENV_FILE:-./backend/.env}
     environment:
+      <<: *dev-postgres
       POSTGRES_SERVER: db
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:-localdevredis}
@@ -112,20 +113,29 @@ services:
       - frontend
 
   # ─── Test Runner ──────────────────────────────────────────
-  # Usage: docker compose run --rm test
-  # Runs ruff lint, ruff format check, then pytest inside the container.
+  test-db:
+    image: postgres:16-alpine
+    profiles: ["test"]
+    environment: &test-postgres
+      POSTGRES_USER: careerhub_test
+      POSTGRES_PASSWORD: careerhub-test-local
+      POSTGRES_DB: careerhub_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
   test:
     build:
       context: ./backend
       dockerfile: Dockerfile.dev
     profiles: ["test"]
     environment:
-      POSTGRES_SERVER: db
-      POSTGRES_USER: careerhub_admin
-      POSTGRES_PASSWORD: 4oJ7TDoGIXsEgC7Pw748gXQT75UU3JBT
-      # Dedicated test database — stops `make test` from wiping the dev `careerhub` DB.
-      # conftest creates it automatically on first run (TEST-SHARES-DEV-DB).
-      POSTGRES_DB: careerhub_test
+      <<: *test-postgres
+      POSTGRES_SERVER: test-db
       POSTGRES_PORT: "5432"
       SECRET_KEY: test-only-key-not-for-production
       TESTING: "true"
@@ -138,7 +148,7 @@ services:
       # ~seconds and matches CI, which has no Ollama service.
       OLLAMA_BASE_URL: http://127.0.0.1:1
     depends_on:
-      db:
+      test-db:
         condition: service_healthy
     volumes:
       - ./backend:/app

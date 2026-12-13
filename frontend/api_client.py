@@ -5,6 +5,8 @@ import os
 import requests
 import streamlit as st
 
+from session import end_session
+
 API_URL = os.environ.get("API_URL", "http://api:8000/api/v1")
 
 
@@ -40,13 +42,18 @@ def _refresh_token() -> bool:
 def api(method: str, path: str, **kwargs) -> requests.Response:
     """Make an authenticated API call; refresh the access token once on a 401."""
     headers = kwargs.pop("headers", {})
-    if st.session_state.get("token"):
-        headers["Authorization"] = f"Bearer {st.session_state.token}"
+    token = st.session_state.get("token")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     kwargs.setdefault("timeout", 30)
     resp = getattr(requests, method)(f"{API_URL}{path}", headers=headers, **kwargs)
-    if resp.status_code == 401 and path != "/auth/refresh" and _refresh_token():
-        headers["Authorization"] = f"Bearer {st.session_state.token}"
-        resp = getattr(requests, method)(f"{API_URL}{path}", headers=headers, **kwargs)
+    if resp.status_code == 401 and path != "/auth/refresh":
+        if _refresh_token():
+            headers["Authorization"] = f"Bearer {st.session_state['token']}"
+            resp = getattr(requests, method)(f"{API_URL}{path}", headers=headers, **kwargs)
+        if resp.status_code == 401 and path != "/auth/me" and st.session_state.get("user"):
+            end_session(st.session_state)
+            st.rerun()
     return resp
 
 

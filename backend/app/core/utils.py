@@ -21,10 +21,12 @@ _INJECTION_TOKENS = re.compile(
 )
 
 
-def sanitize_text(text: str) -> str:
-    """Strip HTML tags, null bytes, control characters, and collapse whitespace."""
+def sanitize_text(text: str, *, preserve_newlines: bool = False) -> str:
+    """Strip HTML and control characters and normalize whitespace."""
     text = re.sub(r"<[^>]+>", " ", text)
     text = _CONTROL_CHARS.sub("", text)
+    if preserve_newlines:
+        return "\n".join(" ".join(line.split()) for line in text.splitlines()).strip()
     return re.sub(r"\s+", " ", text).strip()
 
 

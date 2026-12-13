@@ -127,7 +127,7 @@ async def job_match(
     if not resume or resume.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
 
-    jd = _sanitize_jd_for_prompt(sanitize_text(payload.job_description))
+    jd = _sanitize_jd_for_prompt(sanitize_text(payload.job_description, preserve_newlines=True))
     resume_text = resume.raw_text
 
     task_id = await task_state.create("job_match", current_user.id, steps=list(_STEPS))

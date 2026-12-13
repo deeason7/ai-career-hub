@@ -29,7 +29,7 @@ The backend issues its refresh cookie as HttpOnly and SameSite=Lax, with Secure 
 
 The frontend's browser `auth_token` cookie contains the access token and is written through a JavaScript cookie component. It is **not HttpOnly** and is exposed to successful script injection. A new Streamlit session can restore only an unexpired browser access token; a refresh token does not survive a lost server-side session. API cookie flags do not protect this separate frontend cookie.
 
-Redis revocation deliberately fails open when Redis is missing or unreachable. Previously revoked tokens can therefore remain usable until their JWT expiry, and refresh replay protection is reduced during an outage. Refresh checking and revocation are separate operations, so rotation is not an atomic single-use guarantee under concurrent requests. These are known design limitations.
+Redis revocation deliberately fails open when Redis is missing or unreachable. Previously revoked tokens can therefore remain usable until their JWT expiry. The local release candidate consumes a refresh token atomically while Redis is healthy and preserves browser cookies when a concurrent refresh loses. Rotation still fails open during an outage. Concurrent sign-out and refresh remain a follow-up for session invalidation.
 
 ### Rate limits
 
@@ -57,6 +57,12 @@ The first resume is permanent unless explicitly deleted; later resumes and cover
 
 The current lifecycle cleanup removes relational rows but does not remove their vector chunks. Explicit resume deletion requests cleanup of that resume's vectors on a best-effort basis; it cascades deletion of related letter records without removing their letter/job-description vectors. There is no dedicated cover-letter delete endpoint. Complete retention and deletion across both stores remains follow-up work; do not interpret the TTL as a guaranteed erasure deadline.
 
+The local release candidate requests vector cleanup after committing explicit
+résumé deletion or scheduled expiry. It covers vectors for linked letters and
+postings, keeps tracker history, and scopes semantic search and stats to current
+SQL sources. Cross-store deletion remains best effort during vector or process
+outages. Durable retry and reconciliation of existing orphan chunks are pending.
+
 The application audit table hashes client IP addresses and records selected events such as authentication, resume upload and letter generation. This does not anonymize all operational data: hosting/access/error logs may contain IPs or diagnostic details, and audit records retain account identifiers. Sentry disables default PII capture, but that flag is not a universal log-redaction guarantee. Restrict log access and avoid adding document text, tokens or credentials to logs.
 
 ## Deployment and dependency boundaries
@@ -78,4 +84,4 @@ The [2026-10-28 dependency review](docs/DEPENDENCY_REVIEW.md) checked 177 packag
 
 The October 29 follow-up updates LangGraph to 1.2.14 and its SDK to 0.4.6 for upstream authorization-filter and streaming-path fixes. Source review found local graph execution, without the affected SDK auth decorators or remote streaming integration. The full PostgreSQL-backed Docker suite passed at `6398697`, including graph execution, task submission/polling and JWT regressions. The rebuilt production image verified all three updated security dependency versions as non-root and passed offline scoring. See the [LangGraph review](docs/DEPENDENCY_REVIEW.md#langgraph-follow-up--2026-10-29) for advisory links, dependency constraints and test limits. The December 4 deployment includes these fixes; wider audit coverage and application-level verification remain separate.
 
-Before a wider release, prioritize complete cross-store deletion, durable server-managed browser sessions, atomic refresh revocation, route/resource quotas and dependency review. URL validation also leaves a DNS-resolution/request timing gap: redirects are checked, but destination addresses are not pinned for the outbound connection. Infrastructure egress controls remain necessary defense in depth.
+Before a wider release, verify refresh rotation against deployed Redis and prioritize durable cross-store deletion, server-managed browser sessions, route and resource quotas, and dependency review. URL validation checks redirects and resolves destination addresses. The outbound connection resolves the address again, so infrastructure egress controls remain necessary.

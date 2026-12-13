@@ -20,12 +20,17 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.v1.deps import get_current_user
-from app.core.db import get_async_session
+from app.core.db import get_async_session, sync_engine
+from app.models.cover_letter import CoverLetter
 from app.models.resume import Resume, ResumeRead, ResumeReadWithText
 from app.models.user import User
 from app.services import audit_logger
 from app.services.file_extractor import extract_text_from_upload
-from app.services.lifecycle import set_resume_expiry
+from app.services.lifecycle import (
+    delete_document_embeddings,
+    index_document_embeddings,
+    set_resume_expiry,
+)
 from app.services.resume_parser import parse_resume
 
 router = APIRouter()
@@ -50,31 +55,17 @@ _BINARY_SIGNATURES = (
 
 
 def _embed_resume_bg(user_id: uuid.UUID, resume_id: uuid.UUID, raw_text: str) -> None:
-    """Index resume text into ChromaDB (non-blocking background task)."""
+    """Index resume text in the background."""
     import logging  # noqa: PLC0415
-
-    from app.services.embedding_service import embed_document  # noqa: PLC0415
 
     logger = logging.getLogger(__name__)
     try:
-        chunks = embed_document(user_id, "resume", resume_id, raw_text)
+        chunks = index_document_embeddings(
+            sync_engine, Resume, user_id, resume_id, {"resume": raw_text}
+        )
         logger.info("Embedded resume %s: %d chunks", str(resume_id)[:8], chunks)
     except Exception as exc:
         logger.warning("Resume embedding failed (non-fatal): %s", exc)
-
-
-def _delete_embeddings_bg(user_id: uuid.UUID, resume_id: uuid.UUID) -> None:
-    """Remove resume embeddings from ChromaDB."""
-    import logging  # noqa: PLC0415
-
-    from app.services.embedding_service import delete_embeddings  # noqa: PLC0415
-
-    logger = logging.getLogger(__name__)
-    try:
-        count = delete_embeddings(user_id, resume_id)
-        logger.info("Deleted %d embedding chunks for resume %s", count, str(resume_id)[:8])
-    except Exception as exc:
-        logger.warning("Embedding deletion failed (non-fatal): %s", exc)
 
 
 def _is_allowed_file_type(content: bytes) -> bool:
@@ -84,12 +75,16 @@ def _is_allowed_file_type(content: bytes) -> bool:
         return True
     if head[:4] == _ZIP_MAGIC:
         return True
-    # Reject known binary signatures before the text heuristic.
+    # Reject known binary signatures before checking whether this is UTF-8 text.
     if any(head.startswith(sig) for sig in _BINARY_SIGNATURES):
         return False
-    # TXT: no null bytes and no high-byte sequences in the first 512 bytes.
-    sample = content[:512]
-    return b"\x00" not in sample and not any(b > 127 for b in sample)
+    if b"\x00" in content:
+        return False
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 @router.post("/upload", response_model=ResumeRead, status_code=status.HTTP_201_CREATED)
@@ -109,7 +104,7 @@ async def upload_resume(
             detail=f"Maximum of {MAX_RESUMES_PER_USER} resumes per user. Delete one first.",
         )
 
-    contents = await file.read()
+    contents = await file.read(MAX_FILE_SIZE_BYTES + 1)
     if len(contents) > MAX_FILE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -217,12 +212,25 @@ async def delete_resume(
     session: Annotated[AsyncSession, Depends(get_async_session)],
 ):
     """Delete a resume."""
-    resume = await session.get(Resume, resume_id)
+    resume = (
+        await session.exec(
+            select(Resume)
+            .where(Resume.id == resume_id, Resume.user_id == current_user.id)
+            .with_for_update()
+        )
+    ).first()
     if not resume or resume.user_id != current_user.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
+    owner_id = current_user.id
+    removed_letters = await session.exec(
+        select(CoverLetter.id).where(
+            CoverLetter.resume_id == resume_id, CoverLetter.user_id == owner_id
+        )
+    )
+    source_ids = (resume_id, *removed_letters.all())
     await session.delete(resume)
     await session.commit()
-    background_tasks.add_task(_delete_embeddings_bg, current_user.id, resume_id)
+    background_tasks.add_task(delete_document_embeddings, owner_id, source_ids)
 
 
 @router.get("/{resume_id}/analysis")

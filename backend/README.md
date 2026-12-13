@@ -33,16 +33,17 @@ Follow the root setup guide before starting containers. Run commands from the
 repository root:
 
 ```bash
-docker compose --env-file backend/.env up --build -d
+make config
+make up
+make test
 make test-frontend
 make test-probes
 make docs-check
 make evals
 ```
 
-For backend tests, follow **Run tests** in the setup guide: `make test` assumes the
-published Compose test credentials; a custom local database needs the documented
-login override. Fixtures recreate `careerhub_test`, never application records.
+`make test` uses the dedicated Compose test database. Fixtures recreate
+`careerhub_test` on the `test-db` service using fixed local test credentials.
 
 ## Find the implementation
 
@@ -53,11 +54,12 @@ login override. Fixtures recreate `careerhub_test`, never application records.
 | Application records and revisions | `app/models/`, `migrations/` |
 | Drafting and structured model output | `app/services/cover_letter.py`, `app/services/llm_client.py` |
 | Fit feedback and retrieval | `app/services/ats_scorer.py`, `app/services/embedding_service.py` |
-| Quick Apply and progress | `app/services/agent_graph.py`, `app/services/task_state.py` |
+| Quick Apply, saved applications, and progress | `app/services/agent_graph.py`, `app/services/saved_application.py`, `app/services/task_state.py` |
 | Regression tests and scoring quality | `tests/`, `evals/` |
 
-Quick Apply currently returns a transient draft. The saved-letter route owns its
-QA, revisions, PDF, and tracker handoff; these are separate workflows today.
+The local release candidate adds opt-in Quick Apply persistence. The saved draft
+opens through the existing cover-letter routes. The tracker entry preserves the
+source URL. [API contract](../docs/API.md)
 
 ## Check health at the right level
 

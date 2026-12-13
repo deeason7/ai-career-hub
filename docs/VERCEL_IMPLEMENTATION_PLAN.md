@@ -1,11 +1,10 @@
 # AI Career Hub Vercel operating plan
 
-> **December 4 status:** PR #224 reached `main` and the backend deployment passed,
-> including semantic inference and Streamlit runtime checks. The version still reads
-> 4.4.3. Vercel's hosted preview remains diagnostic-only by default; the public alias
-> still served old Expo HTML. Documentation is the current priority before more
-> Vercel implementation. Use [current evidence](PROJECT_STATUS.md) and the
-> [feature matrix](../web/README.md#why-vercel-is-being-considered).
+> The Next.js candidate includes the registration-to-application workflow.
+> The default hosted preview serves diagnostics. A browser run against an isolated
+> hosted API, a verified upload path for 5 MiB files, and staged promotion are
+> pending. Streamlit remains the public demo.
+> [Deployment evidence](PROJECT_STATUS.md) · [Candidate scope](../web/README.md#why-vercel-is-being-considered)
 >
 > The dated research and observations below are historical. Provider prices and
 > limits require a fresh check before a hosting decision. Proposed capabilities
@@ -84,7 +83,7 @@ and public cutover are pending.
 | --- | --- |
 | Wrong backend or cross-origin breakage | Use a fixed upstream API origin per deployment and an allowlisted same-origin Next.js route for JSON and session requests. Validate that the configured origin and release match the intended environment. Preserve canonical resource paths, status codes and request IDs. Verify tracker edits through the browser because the current API's CORS allowlist omits `PATCH`. [CORS configuration](../backend/app/main.py) · [Tracker endpoints](../backend/app/api/v1/endpoints/job_tracker.py) |
 | Session or user data exposure | Use host-scoped, Secure, HttpOnly session cookies and protect cookie-backed mutations with origin checks. Disable shared caching on personalized routes. Keep credentials, tokens and document content out of client bundles and diagnostic logs. Test refresh in concurrent requests and tabs, logout and revoked tokens, account isolation with two synthetic users, and per-client throttling through the actual proxy. Resolve the existing refresh race and define behavior during Redis outages before accepting real user data on the new UI. [Auth implementation](../backend/app/api/v1/endpoints/auth.py) · [Security record](../SECURITY.md) |
-| Large uploads and downloads | Keep 5 MiB résumé support. Test a dedicated authenticated external rewrite using the real payload and the 120-second proxy limit. If it fails, use a direct bearer-authenticated `POST` to the API with exact allowed web origins and validate the same limits and ownership there. Vercel Functions themselves cap request bodies at 4.5 MB on Hobby. Verify PDF/DOCX/TXT near the limit, oversized rejection, and PDF streaming/download. [Résumé upload](../backend/app/api/v1/endpoints/resumes.py) · [Function payload limits](https://vercel.com/docs/functions/limitations#request-body-size) · [External rewrite limit](https://vercel.com/docs/limits#proxied-request-timeout) |
+| Large uploads and downloads | Keep 5 MiB résumé support. The Function receives eligible multipart uploads and streams PDF downloads. Vercel's default 4.5 MB request cap includes multipart fields. Qualify the larger-body beta on an eligible plan, or test an authenticated upload path outside the Function on Hobby. Any new path requires the same résumé validation, user authorization and isolated preview routing. Verify PDF/DOCX/TXT near the limit, oversized rejection, and PDF downloads. [Upload options](../web/README.md#résumé-upload-on-vercel) · [Function payload limits](https://vercel.com/docs/functions/limitations#request-body-size) |
 | Cold starts and interrupted work | Test upstream sleep/unavailability, provider HTML errors, rate limits and expired sessions. Keep temporary outages distinct from invalid credentials. Retry safe reads with bounds and check for an existing result before resubmitting an uncertain write. Verify task polling can recover after a page reload, backs off, stops at completion and handles lost tasks. Keep execution and model inference on the API host. [Agent task contract](../backend/app/api/v1/endpoints/agent.py) · [Match task contract](../backend/app/api/v1/endpoints/analysis.py) |
 
 ## Operating the service for a year
@@ -96,4 +95,8 @@ and public cutover are pending.
 | Monthly | Review Vercel usage, backend uptime, provider quotas, dependency updates, and whether scheduled Actions are still running. Review capacity when forecast usage approaches the cap. Vercel Hobby is for personal, non-commercial use. If cold starts or availability repeatedly miss the project's targets, evaluate always-on container hosting for the API first. If usage or commercial scope changes at the web layer, review Vercel plan eligibility separately. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Hugging Face lifecycle](https://huggingface.co/docs/hub/spaces-overview#lifecycle-management) · [GitHub scheduled workflow inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) |
 | Before launch and quarterly | Test a database restore into an isolated environment and verify account, tracker and document consistency. Verify the actual recovery window in the Neon console. Neon currently advertises a six-hour instant restore window on Free. If the needed recovery window exceeds what the account provides, agree on encrypted, access-controlled backups or a longer restore tier. Document how vector data is rebuilt and how expired or deleted content is handled after a restore. [Neon Free plan](https://neon.com/blog/neon-free-plan-1-gb-per-project) · [Current deletion coverage](../SECURITY.md#data-handling) |
 
-**Public cutover criteria.** Exercise the real API from a protected hosted Vercel preview using isolated data. Verify session, tracker and upload behavior, close the pending release findings, and rehearse recovery. Hosted staging capacity, production browser behavior and provider account quotas remain unverified. The implementation and integration merges were approved on November 28. Public release requires separate verification.
+**Public cutover criteria.** Exercise the real API from a protected hosted Vercel
+preview using isolated data. Verify sessions, ownership, résumé uploads, Job
+Match, Quick Apply, letter refinement, PDF export and tracker behavior. Confirm
+provider quotas, document the web and API revisions, and rehearse rollback
+before assigning the public domain. [Hosted acceptance walkthrough](../web/README.md#test-the-applicant-workflow-from-a-protected-hosted-preview)

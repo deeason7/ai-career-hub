@@ -10,13 +10,13 @@ Most backend settings come from [`Settings`](../backend/app/core/config.py). Pro
 
 Redis clients, rate limiting, `TESTING` and `ATS_MODEL_PATH` also read `os.environ` directly. The Pydantic file loader does **not** export those values into the process environment. For direct host execution, export the relevant variables; using Compose's `env_file` performs that injection. Do not assume a setting works merely because it appears in the `Settings` model.
 
-For local Compose startup, use `docker compose --env-file backend/.env up --build -d`.
-The CLI flag supplies Compose's `${POSTGRES_*}` interpolation, while the API's
-service-level `env_file` supplies its process environment. Using the same file keeps
-both services aligned. Existing volumes retain their original database credentials.
-The test service deliberately retains separate defaults; follow the
-[test-login override](../CONTRIBUTING.md#run-tests) when using a custom local database
-login, and keep `careerhub_test` separate from application data.
+For local Compose startup, use `make config` and `make up`. Make uses
+`backend/.env` for both Compose interpolation and the API's process environment.
+Use `make ENV_FILE=backend/.env.local up` to select a different file. When invoking
+Compose directly with a custom path, set `CAREERHUB_ENV_FILE` and pass that same path
+to `--env-file`. Existing development volumes retain their original database
+credentials. `make test` uses a dedicated PostgreSQL service and fixed test
+credentials. [Local test commands](../CONTRIBUTING.md#run-tests)
 
 In the tables, **required** means the settings model rejects a missing value. Conditional service credentials are needed when that service is selected, even where startup does not validate them. An empty string is shown as `""`.
 

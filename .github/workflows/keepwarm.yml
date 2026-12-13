@@ -17,8 +17,8 @@ permissions:
   contents: read
 
 env:
-  API_BASE: https://deeason-careerhub.hf.space
-  FRONTEND_URL: https://deeason-career.streamlit.app
+  API_BASE: ${{ vars.FREE_API_BASE || 'https://deeason-careerhub.hf.space' }}
+  FRONTEND_URL: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
 
 jobs:
   api-readiness:

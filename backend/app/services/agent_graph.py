@@ -9,6 +9,7 @@ without aborting the entire workflow.
 import logging
 import operator
 import time
+import uuid
 from collections.abc import Callable
 from typing import Annotated, TypedDict
 
@@ -37,6 +38,7 @@ class AgentState(TypedDict):
     job_url: str
     user_id: str
     resume_text: str
+    resume_id: uuid.UUID | None
     job_description: str | None
     job_metadata: dict | None
     company_research: str | None
@@ -111,6 +113,8 @@ def run_agent(
     resume_text: str,
     user_id: str,
     on_step: Callable[[dict], None] | None = None,
+    *,
+    resume_id: uuid.UUID | None = None,
 ) -> dict:
     """Execute the full agentic workflow and return the final state.
 
@@ -130,6 +134,7 @@ def run_agent(
         "job_url": job_url,
         "user_id": user_id,
         "resume_text": resume_text,
+        "resume_id": resume_id,
         "job_description": None,
         "job_metadata": None,
         "company_research": None,

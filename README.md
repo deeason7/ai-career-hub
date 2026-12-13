@@ -51,10 +51,12 @@ savings and hiring improvements have not yet been measured.
 The [guided demo](docs/DEMO.md) includes downloads, a refinement prompt, expected
 results, and recovery tips. You can explore without uploading your own résumé.
 
-**Quick Apply is a separate path today.** A public job URL starts research, fit
-analysis, drafting, and interview preparation. Its draft is not yet connected
-to saved-letter review, revisions, PDF export, or automatic tracking. Use the
-workflow above for a saved application. Some job sites also block URL fetching.
+Quick Apply starts research, fit analysis, drafting, and interview preparation
+from a public job URL. For the hosted demo, use the steps above to review, export,
+and track a saved letter. The local release candidate adds an **Analyze and save
+draft** action that creates a saved cover letter and a linked wishlist entry.
+The pasted-posting workflow remains available if a job site blocks fetching.
+[Quick Apply walkthrough](docs/DEMO.md#explore-quick-apply-separately)
 
 ## What works today
 
@@ -66,7 +68,7 @@ to use its wake button before trying the demo. [Dated evidence and limits](docs/
 |---|---|
 | **Streamlit app** | The public product demo linked above; try the application workflows here. |
 | **FastAPI on Hugging Face** | The shared backend. Health endpoints return diagnostic JSON, not an application screen. |
-| **Next.js / Vercel work** | Incomplete frontend work. The protected hosted preview is configured for readiness checks; sign-in and tracker tests use an isolated backend. It is **not a second usable product demo**. |
+| **Next.js / Vercel work** | The candidate includes registration, résumés, analysis, letters and the tracker. The default hosted preview serves diagnostics. Hosted workflow verification is pending. [Preview guide](web/README.md) |
 
 The latest tagged release is **v4.4.3**. Later changes reached `main` and the API
 through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) without a new
@@ -107,14 +109,15 @@ an independently generated value, and add your Groq key or leave it blank for
 Ollama. Follow the [setup guide](CONTRIBUTING.md#running-locally) for exact values.
 
 ```bash
-docker compose --env-file backend/.env up --build -d
+make config
+make up
 ```
 
 For Ollama, pull its models after the service starts:
 
 ```bash
-docker compose exec ollama ollama pull llama3.2:3b
-docker compose exec ollama ollama pull nomic-embed-text
+docker compose --env-file backend/.env exec ollama ollama pull llama3.2:3b
+docker compose --env-file backend/.env exec ollama ollama pull nomic-embed-text
 ```
 
 Open [the workspace](http://localhost:8501) or [local API docs](http://localhost:8000/docs).

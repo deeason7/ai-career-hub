@@ -19,10 +19,11 @@ class TestSanitizeText:
         assert "\x02" not in result
         assert "\x1f" not in result
 
-    def test_preserves_newline_and_tab(self):
-        # \n and \t are collapsed into spaces by the whitespace normalization
-        result = sanitize_text("line1\nline2")
-        assert result == "line1 line2"
+    def test_keeps_posting_lines_when_requested(self):
+        result = sanitize_text(
+            " <b>Skills</b>\r\n  Python\x00\t and  Kafka ", preserve_newlines=True
+        )
+        assert result == "Skills\nPython and Kafka"
 
     def test_empty_string(self):
         assert sanitize_text("") == ""
