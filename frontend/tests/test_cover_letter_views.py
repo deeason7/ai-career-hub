@@ -1,6 +1,7 @@
 """Saved-letter previews, downloads, and history in a Streamlit runner."""
 
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from unittest.mock import Mock
 from uuid import UUID
 
@@ -23,14 +24,15 @@ def _saved_letter(letter_id, text):
 
 def test_activated_revision_updates_read_only_previews_and_exports(monkeypatch):
     letter = _saved_letter("letter", "Original saved text")
+    letter.update(qa_score_honesty=8, qa_score_tone=7)
     revision = {
         "id": "revision",
         "version_number": 2,
         "generated_text": "Revised saved text\n\nSecond paragraph",
         "created_at": _CREATED,
         "user_command": "Improve the opening",
-        "qa_score_honesty": 90,
-        "qa_score_tone": 80,
+        "qa_score_honesty": 9,
+        "qa_score_tone": 8,
     }
     download = DeltaGenerator.download_button
     downloads = {}
@@ -48,13 +50,15 @@ def test_activated_revision_updates_read_only_previews_and_exports(monkeypatch):
             return _response(200, letter)
         if path == "/cover-letters/letter/revisions":
             return _response(200, [revision])
-        if path == "/rag/stats":
-            return _response(200, {})
         if path == "/cover-letters/letter/revisions/2/activate":
             assert method == "post"
-            letter["generated_text"] = revision["generated_text"]
+            for field in ("generated_text", "qa_score_honesty", "qa_score_tone"):
+                letter[field] = revision[field]
             return _response(200, letter)
         assert path == "/cover-letters/letter/pdf"
+        assert kwargs["params"] == {
+            "draft_digest": sha256(letter["generated_text"].encode()).hexdigest()
+        }
         return _response(200, content=b"%PDF-1.4\n" + letter["generated_text"].encode())
 
     monkeypatch.setattr(cover_letter, "api", api)
@@ -83,6 +87,45 @@ def test_activated_revision_updates_read_only_previews_and_exports(monkeypatch):
     app.button(key="active_letter_pdf").click().run()
     assert not app.exception
     assert downloads["active_letter_pdf_save"] == b"%PDF-1.4\n" + revision_text.encode()
+
+
+def test_export_requires_acknowledgement_for_each_unreviewed_or_flagged_draft(monkeypatch):
+    letter = _saved_letter("letter", "Saved draft without review")
+    downloads = []
+    download = DeltaGenerator.download_button
+
+    def track_download(self, label, data, **kwargs):
+        downloads.append(data)
+        return download(self, label, data, **kwargs)
+
+    monkeypatch.setattr(cover_letter, "api", Mock(return_value=_response(200, letter)))
+    monkeypatch.setattr(DeltaGenerator, "download_button", track_download)
+    app = AppTest.from_string(
+        "from careerhub_frontend.views.cover_letter import _render_active_letter\n"
+        "_render_active_letter()"
+    )
+    app.session_state["active_cl_id"] = "letter"
+    app.run()
+
+    assert not app.exception
+    assert any("QA review unavailable" in warning.value for warning in app.warning)
+    assert not downloads
+    app.checkbox[0].check().run()
+    assert downloads == [letter["generated_text"]]
+
+    letter.update(
+        generated_text="A different draft with a flagged claim",
+        qa_score_honesty=9,
+        qa_score_tone=8,
+        qa_flags='["Moved a technology to the wrong role"]',
+    )
+    app.run()
+
+    assert not app.exception
+    assert any("QA flagged" in warning.value for warning in app.warning)
+    assert any("wrong role" in message.value for message in app.text)
+    assert not app.checkbox[0].value
+    assert downloads == ["Saved draft without review"]
 
 
 def test_saved_letter_history_paginates_and_recovers_when_the_last_page_expires(monkeypatch):

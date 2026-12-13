@@ -1,5 +1,6 @@
 """Shared UI primitives — notifications, badges, spinners, form controls."""
 
+import json
 from collections import Counter
 
 import streamlit as st
@@ -84,31 +85,36 @@ def resume_selectbox(resumes: list[dict], *, key: str, label: str = "Resume") ->
 _HONESTY_OK = 6
 
 
-def render_qa_scores(honesty: int | None, tone: int | None, flags: str | None) -> None:
-    """Show a revision's QA honesty/tone scores and any flags.
+def render_qa_scores(honesty: int | None, tone: int | None, flags: str | None) -> bool:
+    """Show the saved review and return whether it passed.
 
     `flags` arrives as a JSON-encoded list (or None) on the revision payload.
     """
     if honesty is None:
-        return
-    ok = honesty >= _HONESTY_OK
+        st.warning("QA review unavailable. Check this draft against your résumé before export.")
+        return False
+    try:
+        parsed = json.loads(flags) if flags is not None else []
+    except (TypeError, ValueError):
+        parsed = None
+    if not isinstance(parsed, list) or any(not isinstance(flag, str) for flag in parsed):
+        st.warning("QA review unavailable. Check this draft against your résumé before export.")
+        return False
+
+    ok = _HONESTY_OK <= honesty <= 10 and not parsed
     color = "#1e7e34" if ok else "#b02a37"
     tone_chip = f'<span class="ch-qa-tone">🎯 Tone {tone}/10</span>' if tone is not None else ""
     st.html(
         f'<div class="ch-qa"><span class="ch-qa-stamp" style="--c:{color}">'
         f"{'✓' if ok else '✗'} Honesty {honesty}/10</span>{tone_chip}</div>"
     )
-    if not flags:
-        return
-
-    import json
-
-    try:
-        parsed = json.loads(flags)
-    except (ValueError, TypeError):
-        parsed = []
-    if parsed:
-        st.warning("⚠️ QA flags:\n" + "\n".join(f"- {f}" for f in parsed))
+    if ok:
+        st.caption("AI review passed.")
+    else:
+        st.warning("QA flagged this draft. Review the claims against your résumé before export.")
+        if parsed:
+            st.text("\n".join(f"• {flag}" for flag in parsed))
+    return ok
 
 
 _SHARED_JD_KEY = "shared_jd"
