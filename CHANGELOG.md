@@ -260,7 +260,7 @@ AWS production deployment.
 ### Security
 - Hardened IAM — least-privilege policies, MFA, IMDSv2.
 
-[Unreleased]: https://github.com/deeason7/ai-career-hub/compare/v4.2.0...develop
+[Unreleased]: https://github.com/deeason7/ai-career-hub/compare/v4.4.3...develop
 [4.2.0]: https://github.com/deeason7/ai-career-hub/releases/tag/v4.2.0
 [4.1.0]: https://github.com/deeason7/ai-career-hub/releases/tag/v4.1.0
 [4.0.0]: https://github.com/deeason7/ai-career-hub/releases/tag/v4.0.0

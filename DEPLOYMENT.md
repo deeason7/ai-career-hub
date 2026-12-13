@@ -4,9 +4,8 @@
 
 The public demo runs on **Streamlit Community Cloud + Hugging Face Spaces**, with
 Neon PostgreSQL, Upstash Redis and Qdrant Cloud. AWS is a standby reference.
-This guide describes the current checkout. The December 4 deployment from
-`e4364e7` passed and retained v4.4.3. The December 5 mirror completed before the
-combined readiness check failed. [Deployment evidence](docs/PROJECT_STATUS.md)
+The December 13 deployment from `c5ade8a` verified the serving backend tree and
+Streamlit runtime. It retains v4.4.3. [Deployment evidence](docs/PROJECT_STATUS.md)
 
 ## Active topology
 
@@ -27,7 +26,7 @@ flowchart LR
 | API | https://deeason-careerhub.hf.space |
 | Backend source | `backend/`, synced to the Space by GitHub Actions |
 | Frontend source | `main`, entrypoint `frontend/app.py` |
-| Next.js work | `web/` is on `main` and `develop`; hosted preview is diagnostic-only by default; [scope and setup](web/README.md) |
+| Next.js work | Paused. The hosted preview serves readiness diagnostics by default. [Scope and setup](web/README.md) |
 | Workflow | [pipeline.yml](.github/workflows/pipeline.yml) |
 
 Free service plans can sleep, impose quotas or suspend resources. No uptime or
