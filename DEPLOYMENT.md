@@ -179,9 +179,10 @@ run the real-model evaluation, and verify the intended release version. Then run
 sign-in screen renders. Exercise the browser with synthetic data: login,
 upload, match, generation/refinement, PDF export and tracker update.
 
-Live Smoke creates a synthetic account/documents and uses actual LLM calls. Its
-current cleanup coverage is limited; remove probe records or inspect lifecycle
-results afterward. Do not run it repeatedly as a free health ping.
+Live Smoke uses a staging model key and a disposable PostgreSQL, Redis and Qdrant
+stack. It verifies signed-in draft QA and the live public sample model routes, then
+removes the test stack. Configure `GROQ_API_KEY` in the `streamlit-staging` Actions
+environment before dispatching it. The public browser monitor runs separately.
 
 ## AWS standby
 
