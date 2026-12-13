@@ -10,6 +10,19 @@ evaluation, on `main` at `e4364e7`.
 The shared manifest includes PyJWT 2.15.0, LangGraph 1.2.14 / SDK 0.4.6,
 PyMuPDF 1.28.0, BeautifulSoup 4.15.0, greenlet >=3.5.3 and ReportLab 5.0.0.
 Redis remains 7.4.1 with `limits[redis]`; its separate major upgrade needs review.
+
+## Hosted JSON dependency update — 2026-12-12
+
+The candidate's hosted image audit identified four `orjson` advisories with no
+fixed PyPI release. The candidate pins LangGraph SDK 0.4.16 and LangSmith 0.16.12,
+which depend on `meteorjson` and fit the current LangGraph and LangChain Core
+requirements. The hosted build verifies the installed image excludes `orjson`
+and continues to audit its full Python package inventory. Embedded Chroma still
+requires `orjson` in the local and AWS legacy profile. That profile requires its
+own dependency remediation before activation.
+[PyPA advisories](https://github.com/pypa/advisory-database/tree/main/vulns/orjson) ·
+[LangGraph release notes](https://github.com/langchain-ai/langgraph/releases/tag/sdk%3D%3D0.4.16) ·
+[LangSmith release metadata](https://pypi.org/pypi/langsmith/0.16.12/json)
 These changes are included in the rebuilt backend deployed on December 4, which
 still reports v4.4.3. No audit of the live container's installed inventory was run.
 The local/AWS legacy profile retains Chroma and is audited before an armed AWS

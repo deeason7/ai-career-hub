@@ -28,10 +28,10 @@ jobs:
       - name: Build the Space image
         run: docker build --target hosted -t careerhub-hosted backend
 
-      - name: Verify hosted vector dependencies and offline scoring
+      - name: Verify hosted dependencies and offline scoring
         run: |
           docker run --rm --network none careerhub-hosted python -c \
-            "import os, importlib.util as u; assert os.environ['VECTOR_BACKEND'] == 'qdrant' and u.find_spec('qdrant_client') and u.find_spec('chromadb') is None"
+            "import os, importlib.util as u; assert os.environ['VECTOR_BACKEND'] == 'qdrant' and u.find_spec('qdrant_client') and u.find_spec('chromadb') is None and u.find_spec('orjson') is None"
           docker run --rm --network none -e HF_HUB_OFFLINE=1 -e OMP_NUM_THREADS=2 \
             careerhub-hosted python -m evals.runner
 
