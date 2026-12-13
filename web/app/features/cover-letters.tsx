@@ -51,9 +51,9 @@ export default function CoverLetters({ onExpired, activeLetterId, openRequest, d
   resumeRevision?: number;
 }) {
   const [resumes, setResumes] = useState<ResumeOption[]>();
-  const [resumeId, setResumeId] = useState("");
+  const [resumeId, setResumeId] = useState(draft?.resumeId ?? "");
   const [resumeError, setResumeError] = useState("");
-  const [posting, setPosting] = useState("");
+  const [posting, setPosting] = useState(draft?.posting ?? "");
   const [history, setHistory] = useState<Letter[]>();
   const [page, setPage] = useState(0);
   const [historyError, setHistoryError] = useState("");
