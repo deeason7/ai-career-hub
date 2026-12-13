@@ -52,19 +52,17 @@ The [guided demo](docs/DEMO.md) includes downloads, a refinement prompt, expecte
 results, and recovery tips. You can explore without uploading your own résumé.
 
 Quick Apply starts research, fit analysis, drafting, and interview preparation
-from a public job URL. For the hosted demo, use the steps above to review, export,
-and track a saved letter. The candidate in `develop` adds an **Analyze and save
-draft** action that creates a saved cover letter and a linked wishlist entry.
-The pasted-posting workflow remains available if a job site blocks fetching.
+from a public job URL. **Analyze and save draft** creates a saved cover letter
+and a linked wishlist entry. Use the pasted-posting workflow if a job site
+blocks fetching.
 [Quick Apply walkthrough](docs/DEMO.md#explore-quick-apply-separately)
 
 ## What works today
 
-Streamlit responded after a public wake on December 13, 2026 at 03:34 UTC.
-The API and its dependencies were healthy during the check. The signed-in
-browser walkthrough is pending. If the demo opens to a sleep screen, use its wake
-button or follow the [sample walkthrough](docs/DEMO.md).
-[Dated evidence and limits](docs/PROJECT_STATUS.md)
+The December 13, 2026 deployment passed the API and Streamlit runtime checks.
+The signed-in browser walkthrough is pending. If the demo opens to a sleep
+screen, use its wake button. The sample walkthrough has fictional inputs you
+can use while the app starts. [Deployment evidence](docs/PROJECT_STATUS.md) · [Sample walkthrough](docs/DEMO.md)
 
 | Surface | What to expect |
 |---|---|
@@ -72,10 +70,9 @@ button or follow the [sample walkthrough](docs/DEMO.md).
 | **FastAPI on Hugging Face** | The shared backend. Health endpoints return diagnostic JSON, not an application screen. |
 | **Next.js / Vercel work** | Paused while verification focuses on the public Streamlit demo. [Preview guide](web/README.md) |
 
-The latest tagged release is **v4.4.3**. Later changes reached `main` and the API
-through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) without a new
-version number. The [status page](docs/PROJECT_STATUS.md) records the source revision
-and deployment evidence rather than relying on that label alone.
+The latest tagged release is **v4.4.3**. The API deployed from `c5ade8a` after
+PR #232 merged and retains that version. [PR #232](https://github.com/deeason7/ai-career-hub/pull/232) ·
+[Deployment pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49065309384)
 
 ## Evidence behind the project
 

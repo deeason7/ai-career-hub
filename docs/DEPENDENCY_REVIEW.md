@@ -1,11 +1,9 @@
 # Dependency review
 
-**Current deployment update: 2026-12-04.** The inventory below is historical
-October evidence. The current hosted Qdrant image uses updated PyTorch, Transformers
-and sentence-transformers constraints and excludes Chroma. Its installed Python
-packages passed `pip-audit` without advisory exclusions, followed by offline model
-evaluation, on `main` at `e4364e7`.
-[Pipeline and deployment evidence](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
+The December 13, 2026 deployment built the hosted Qdrant image from `c5ade8a`.
+Its installed Python packages passed `pip-audit` without advisory exclusions,
+and the bundled model passed offline evaluation. The image excludes Chroma
+and `orjson`. [Deployment pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49065309384)
 
 The December 4 deployment used PyJWT 2.15.0, LangGraph 1.2.14 / SDK 0.4.6,
 PyMuPDF 1.28.0, BeautifulSoup 4.15.0, greenlet >=3.5.3 and ReportLab 5.0.0.
@@ -15,8 +13,8 @@ OS packages, frontend dependencies, and default-branch alerts still need review.
 
 ## Hosted JSON dependency update — 2026-12-12
 
-The candidate's hosted image audit identified four `orjson` advisories with no
-fixed PyPI release. The candidate pins LangGraph SDK 0.4.16 and LangSmith 0.16.12,
+The hosted image audit initially identified four `orjson` advisories with no
+fixed PyPI release. The December 13 build pins LangGraph SDK 0.4.16 and LangSmith 0.16.12,
 which depend on `meteorjson` and fit the current LangGraph and LangChain Core
 requirements. The hosted build verifies the installed image excludes `orjson`
 and continues to audit its full Python package inventory. Embedded Chroma still
