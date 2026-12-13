@@ -67,8 +67,15 @@ while Redis is healthy. Local Node 24 build, TypeScript and 32 web tests passed.
 The Streamlit suite passed 85 tests. Local retention and refresh tests used
 isolated SQLite, vector adapters and a Redis test double.
 
-Promotion still requires the PostgreSQL suite, hosted Linux image gates and a
-protected-preview browser run with synthetic data. The default Vercel request
+At `1c3dec1`, the Linux Pipeline passed 426 PostgreSQL-backed tests with eight
+expected live-provider failures, the Streamlit suite, the hosted image audit,
+and offline model scoring. The browser run passed against disposable PostgreSQL,
+Redis and Qdrant. It used deterministic responses for generation and refinement.
+[Linux Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49049586082) ·
+[Browser workflow](https://github.com/deeason7/ai-career-hub/actions/runs/49049586138)
+
+Promotion still requires a protected hosted browser run with synthetic data
+and the configured test provider. The default Vercel request
 limit is below the backend's 5 MiB file limit. Select and verify an upload path
 on the target plan before assigning the public domain.
 [Upload options](../web/README.md#résumé-upload-on-vercel)
