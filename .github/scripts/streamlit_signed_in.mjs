@@ -38,8 +38,9 @@ assert.equal(registration.status, 201, "disposable account registration");
 
 const browser = await loadChromium().launch({ channel: "chrome", timeout: 15_000 });
 let step = "sign in";
+let page;
 try {
-  const page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
+  page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(25_000);
   const button = (name) => page.getByRole("button", { name }).first();
   const nav = (name) => page.getByTestId("stSidebar").getByRole("link", { name });
@@ -71,8 +72,12 @@ try {
   });
   await page.getByText("sample-resume.txt", { exact: true }).waitFor();
   await button(/Upload & Parse/).click();
-  await button(/View Analysis/).click();
-  await page.getByText(/Built an internal FastAPI service backed by PostgreSQL/).first().waitFor();
+  const resumeCard = page.getByTestId("stExpander").filter({
+    has: page.locator("summary").filter({ hasText: "Browser fixture résumé" }),
+  });
+  await resumeCard.locator("summary").click();
+  await resumeCard.getByRole("button", { name: /View Analysis/ }).click();
+  await resumeCard.getByText(/Built an internal FastAPI service backed by PostgreSQL/).first().waitFor();
 
   step = "score and hand off the same posting";
   await nav(/Job Match/).click();
@@ -121,6 +126,12 @@ try {
   console.log("Signed-in browser workflow passed: upload, match, QA, revision, PDF and tracker.");
 } catch (error) {
   console.error(`Signed-in browser workflow failed at: ${step}`);
+  if (page) {
+    const errors = page.getByTestId("stException").or(page.getByTestId("stAlert"));
+    for (const message of await errors.allTextContents().catch(() => [])) {
+      console.error(message.slice(0, 500));
+    }
+  }
   throw error;
 } finally {
   await browser.close();
