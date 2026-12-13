@@ -22,7 +22,7 @@ only to explore the app; do not copy their claims into your own application.
 1. **Open the [Streamlit app](https://deeason-career.streamlit.app) and register.**
    If you see a sleep page, use its wake control and wait for the workspace.
    The password needs at least 12 characters, a digit, and an uppercase character
-   or symbol. The Vercel readiness page is not the demo.
+   or symbol.
 2. **Go to Resumes and upload `backend_python.txt`.** Give it a label, choose
    **Upload & Parse**, and inspect **View Analysis**. Use **Set as Active** if needed
    so this résumé is selected for the workflow. The app accepts PDF, DOCX, or TXT
@@ -61,7 +61,7 @@ In the hosted demo, use the saved-letter walkthrough above for review, PDF expor
 and tracking. Some job sites block fetching. Paste the posting into Job Match
 and Cover Letter if that happens.
 
-On a local build of the release candidate, select a résumé, enter a public job
+On a local build of the candidate in `develop`, select a résumé, enter a public job
 URL, and choose **Analyze and save draft**. Check the posting the app read and
 review any partial results. When the draft is saved, choose **Open saved cover
 letter** to review its claims, request a refinement, and export a PDF. Tracker

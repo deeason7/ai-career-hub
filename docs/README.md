@@ -10,7 +10,7 @@ It includes downloads, a refinement prompt, expected results, and recovery tips.
 
 Each topic below has one primary guide. The status page records serving evidence,
 tagged releases and isolated tests. The changelog preserves release history.
-Deployment evidence includes observations through **December 10, 2026**.
+[Latest Streamlit runtime check](PROJECT_STATUS.md#current-checkpoint)
 
 ## Understand the product
 

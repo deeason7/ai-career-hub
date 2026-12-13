@@ -53,22 +53,24 @@ results, and recovery tips. You can explore without uploading your own résumé.
 
 Quick Apply starts research, fit analysis, drafting, and interview preparation
 from a public job URL. For the hosted demo, use the steps above to review, export,
-and track a saved letter. The local release candidate adds an **Analyze and save
+and track a saved letter. The candidate in `develop` adds an **Analyze and save
 draft** action that creates a saved cover letter and a linked wishlist entry.
 The pasted-posting workflow remains available if a job site blocks fetching.
 [Quick Apply walkthrough](docs/DEMO.md#explore-quick-apply-separately)
 
 ## What works today
 
-**Availability checked December 4, 2026:** deployment and morning runtime checks
-passed. At 20:35 UTC, the API passed again but Streamlit was asleep. You may need
-to use its wake button before trying the demo. [Dated evidence and limits](docs/PROJECT_STATUS.md)
+Streamlit responded after a public wake on December 13, 2026 at 03:34 UTC.
+The API and its dependencies were healthy during the check. The signed-in
+browser walkthrough is pending. If the demo opens to a sleep screen, use its wake
+button or follow the [sample walkthrough](docs/DEMO.md).
+[Dated evidence and limits](docs/PROJECT_STATUS.md)
 
 | Surface | What to expect |
 |---|---|
 | **Streamlit app** | The public product demo linked above; try the application workflows here. |
 | **FastAPI on Hugging Face** | The shared backend. Health endpoints return diagnostic JSON, not an application screen. |
-| **Next.js / Vercel work** | The candidate includes registration, résumés, analysis, letters and the tracker. The default hosted preview serves diagnostics. Hosted workflow verification is pending. [Preview guide](web/README.md) |
+| **Next.js / Vercel work** | Paused while verification focuses on the public Streamlit demo. [Preview guide](web/README.md) |
 
 The latest tagged release is **v4.4.3**. Later changes reached `main` and the API
 through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) without a new
