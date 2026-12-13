@@ -29,7 +29,7 @@ The backend issues its refresh cookie as HttpOnly and SameSite=Lax, with Secure 
 
 The frontend's browser `auth_token` cookie contains the access token and is written through a JavaScript cookie component. It is **not HttpOnly** and is exposed to successful script injection. A new Streamlit session can restore only an unexpired browser access token; a refresh token does not survive a lost server-side session. API cookie flags do not protect this separate frontend cookie.
 
-Redis revocation deliberately fails open when Redis is missing or unreachable. Previously revoked tokens can therefore remain usable until their JWT expiry. The local release candidate consumes a refresh token atomically while Redis is healthy and preserves browser cookies when a concurrent refresh loses. Rotation still fails open during an outage. Concurrent sign-out and refresh remain a follow-up for session invalidation.
+Redis revocation deliberately fails open when Redis is missing or unreachable. Previously revoked tokens can therefore remain usable until their JWT expiry. The API consumes a refresh token atomically while Redis is healthy. The Next.js proxy preserves browser cookies when a concurrent refresh loses. Rotation still fails open during an outage. Concurrent sign-out and refresh remain a follow-up for session invalidation.
 
 ### Rate limits
 
@@ -55,13 +55,12 @@ Account data, extracted resume text, generated letters and tracker records are s
 
 The first resume is permanent unless explicitly deleted; later resumes and cover letters receive 15-day expiry timestamps, with a backend promotion helper but no exposed pin/unpin route. The [Keep Warm workflow](.github/workflows/keepwarm.yml) schedules lifecycle cleanup at 03:00 UTC daily by calling the secret-protected admin endpoint. Monitor its authenticated execution and deletion results; an expiry timestamp alone does not guarantee erasure.
 
-The current lifecycle cleanup removes relational rows but does not remove their vector chunks. Explicit resume deletion requests cleanup of that resume's vectors on a best-effort basis; it cascades deletion of related letter records without removing their letter/job-description vectors. There is no dedicated cover-letter delete endpoint. Complete retention and deletion across both stores remains follow-up work; do not interpret the TTL as a guaranteed erasure deadline.
-
-The local release candidate requests vector cleanup after committing explicit
+The API requests vector cleanup after committing explicit
 résumé deletion or scheduled expiry. It covers vectors for linked letters and
 postings, keeps tracker history, and scopes semantic search and stats to current
 SQL sources. Cross-store deletion remains best effort during vector or process
-outages. Durable retry and reconciliation of existing orphan chunks are pending.
+outages. Per-letter deletion, durable retry and reconciliation of existing
+orphan chunks are pending.
 
 The application audit table hashes client IP addresses and records selected events such as authentication, resume upload and letter generation. This does not anonymize all operational data: hosting/access/error logs may contain IPs or diagnostic details, and audit records retain account identifiers. Sentry disables default PII capture, but that flag is not a universal log-redaction guarantee. Restrict log access and avoid adding document text, tokens or credentials to logs.
 
@@ -73,9 +72,9 @@ CI builds the hosted Qdrant image, audits its installed Python packages without
 advisory exclusions, and runs the bundled model offline. ChromaDB is excluded from
 that image; the local/AWS legacy profile is audited when AWS deployment is armed.
 The [shared manifest](backend/requirements.qdrant.txt) holds common dependency pins.
-These checks passed again on `main` at `e4364e7` on December 4, followed by a
-successful backend deployment and strict readiness checks.
-[Pipeline evidence](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
+These checks passed on `main` at `c5ade8a` on December 13, followed by a
+backend deployment with serving-tree and dependency verification.
+[Pipeline evidence](https://github.com/deeason7/ai-career-hub/actions/runs/49065309384)
 They do not audit operating-system packages, every frontend dependency, or the
 installed inventory inside the running Space. The API still reports v4.4.3, so
 that version alone cannot distinguish the new deployment from the August tag.
