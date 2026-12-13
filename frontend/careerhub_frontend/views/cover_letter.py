@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 import requests
 import streamlit as st
 
-from api_client import api, detail, safe_json
-from components import (
+from careerhub_frontend.api_client import api, detail, safe_json
+from careerhub_frontend.components import (
     job_description_input,
     lifecycle_badge,
     loading_spinner,
@@ -18,7 +18,7 @@ from components import (
     show_error,
     toast_success,
 )
-from ui import empty_state, nav_to, page_header, poll_outcome, poll_task
+from careerhub_frontend.ui import empty_state, nav_to, page_header, poll_outcome, poll_task
 
 # Generation is usually 20-60s (draft + AI honesty review, with up to two
 # regenerations). Past this the task is almost certainly orphaned; the backend

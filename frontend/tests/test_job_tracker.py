@@ -6,7 +6,7 @@ import pytest
 import requests
 from streamlit.testing.v1 import AppTest
 
-from views import job_tracker
+from careerhub_frontend.views import job_tracker
 
 
 def _response(status, body=None):
@@ -15,7 +15,7 @@ def _response(status, body=None):
 
 def _tracker():
     return AppTest.from_string(
-        "from views.job_tracker import page_job_tracker\npage_job_tracker()"
+        "from careerhub_frontend.views.job_tracker import page_job_tracker\npage_job_tracker()"
     ).run()
 
 

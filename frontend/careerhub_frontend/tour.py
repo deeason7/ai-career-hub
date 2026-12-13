@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import streamlit as st
 
-from components import seed_shared_jd
-from ui import nav_to
+from careerhub_frontend.components import seed_shared_jd
+from careerhub_frontend.ui import nav_to
 
 _STEP_KEY = "tour_step"  # int while touring · None = ended · absent = never started
 _OFFER_KEY = "tour_offer_dismissed"

@@ -4,9 +4,8 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-import components
-import ui
-from views import cover_letter, job_match
+from careerhub_frontend import components, ui
+from careerhub_frontend.views import cover_letter, job_match
 
 _RESUMES = [
     {

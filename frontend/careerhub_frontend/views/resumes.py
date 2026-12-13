@@ -5,8 +5,8 @@ import json
 import requests
 import streamlit as st
 
-from api_client import api, detail, safe_json
-from ui import (
+from careerhub_frontend.api_client import api, detail, safe_json
+from careerhub_frontend.ui import (
     chip_row,
     empty_state,
     error_state,

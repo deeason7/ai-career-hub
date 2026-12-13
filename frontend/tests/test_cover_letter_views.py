@@ -8,7 +8,7 @@ import requests
 from streamlit.delta_generator import DeltaGenerator
 from streamlit.testing.v1 import AppTest
 
-from views import cover_letter
+from careerhub_frontend.views import cover_letter
 
 _CREATED = "2026-12-10T12:00:00Z"
 
@@ -60,7 +60,7 @@ def test_activated_revision_updates_read_only_previews_and_exports(monkeypatch):
     monkeypatch.setattr(cover_letter, "api", api)
     monkeypatch.setattr(DeltaGenerator, "download_button", track_download)
     app = AppTest.from_string(
-        "from views.cover_letter import page_cover_letter\npage_cover_letter()"
+        "from careerhub_frontend.views.cover_letter import page_cover_letter\npage_cover_letter()"
     )
     app.session_state["active_cl_id"] = "letter"
     app.run()
@@ -98,7 +98,7 @@ def test_saved_letter_history_paginates_and_recovers_when_the_last_page_expires(
 
     monkeypatch.setattr(cover_letter, "api", api)
     app = AppTest.from_string(
-        "from views.cover_letter import _render_saved_letter_history\n_render_saved_letter_history()"
+        "from careerhub_frontend.views.cover_letter import _render_saved_letter_history\n_render_saved_letter_history()"
     ).run()
 
     assert not app.exception
@@ -121,7 +121,7 @@ def test_saved_letter_history_distinguishes_errors_from_an_empty_list(monkeypatc
     api = Mock(side_effect=[_response(503), requests.ConnectionError, _response(200, [])])
     monkeypatch.setattr(cover_letter, "api", api)
     app = AppTest.from_string(
-        "from views.cover_letter import _render_saved_letter_history\n_render_saved_letter_history()"
+        "from careerhub_frontend.views.cover_letter import _render_saved_letter_history\n_render_saved_letter_history()"
     ).run()
 
     for _ in range(2):
@@ -144,7 +144,7 @@ def test_unfinished_revision_is_safe_after_reload_and_timeout(monkeypatch):
         "user_command": "Make it shorter",
     }
     monkeypatch.setattr(cover_letter, "api", Mock(return_value=_response(200, [revision])))
-    page = """from views.cover_letter import _render_revision_history
+    page = """from careerhub_frontend.views.cover_letter import _render_revision_history
 _render_revision_history("letter")"""
     pending = AppTest.from_string(page).run()
 
@@ -172,7 +172,7 @@ def test_uncertain_refinement_retries_with_the_same_request_id(monkeypatch):
     monkeypatch.setattr(cover_letter, "api", api)
     app = AppTest.from_string(
         """import streamlit as st
-from views.cover_letter import _submit_refine
+from careerhub_frontend.views.cover_letter import _submit_refine
 if st.button("Refine"):
     _submit_refine("letter", "Make it shorter", 1)
 """

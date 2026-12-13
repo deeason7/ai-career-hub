@@ -3,10 +3,10 @@
 import requests
 import streamlit as st
 
-import showcase
-from api_client import API_URL, detail, safe_json
-from components import show_error, show_success
-from session import cookie_set, start_session
+from careerhub_frontend import showcase
+from careerhub_frontend.api_client import API_URL, detail, safe_json
+from careerhub_frontend.components import show_error, show_success
+from careerhub_frontend.session import cookie_set, start_session
 
 
 def page_auth(cookie_manager) -> None:

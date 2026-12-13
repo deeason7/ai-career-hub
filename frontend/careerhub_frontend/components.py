@@ -151,7 +151,7 @@ def seed_shared_jd(text: str) -> None:
 
 def _job_url_import(page_key: str) -> None:
     """'Import from URL' expander; on success writes the JD into the shared field."""
-    from api_client import api, detail, safe_json
+    from careerhub_frontend.api_client import api, detail, safe_json
 
     with st.expander("🔗 Import Job from URL (LinkedIn, Greenhouse, Lever…)"):
         st.caption(

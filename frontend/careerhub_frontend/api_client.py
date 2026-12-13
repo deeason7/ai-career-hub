@@ -5,7 +5,7 @@ import os
 import requests
 import streamlit as st
 
-from session import end_session
+from careerhub_frontend.session import end_session
 
 API_URL = os.environ.get("API_URL", "http://api:8000/api/v1")
 
