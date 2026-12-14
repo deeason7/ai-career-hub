@@ -114,15 +114,39 @@ try {
   const [pdf] = await Promise.all([page.waitForEvent("download"), button(/Save PDF/).click()]);
   assert.equal((await readFile(await pdf.path())).subarray(0, 5).toString(), "%PDF-");
 
-  step = "persist the tracker change across sign-out and sign-in";
+  step = "persist tracker status and details across sign-out and sign-in";
   await nav(/Tracker/).click();
   await page.getByText(/Northwind Labs.*Backend Engineer.*wishlist/i).first().click();
   await button(/Advance.*Applied/).click();
-  await page.getByText(/Northwind Labs.*Backend Engineer.*applied/i).first().waitFor();
+  const applicationCard = (name) => page.getByTestId("stExpander").filter({
+    has: page.locator("summary").filter({ hasText: name }),
+  });
+  const originalCard = applicationCard(/Northwind Labs.*Backend Engineer.*applied/i);
+  const editForm = (card) => card.getByTestId("stForm").filter({
+    has: page.getByRole("button", { name: "Save details", exact: true }),
+  });
+  const openDetails = async (card) => {
+    const summary = card.locator("summary");
+    await summary.waitFor();
+    const form = editForm(card);
+    if (!(await form.isVisible())) await summary.click();
+    await form.waitFor();
+    return form;
+  };
+  const form = await openDetails(originalCard);
+  await form.getByRole("textbox", { name: "Company", exact: true }).fill("Northwind Research");
+  await form.getByRole("textbox", { name: "Role / Title", exact: true }).fill("Platform Engineer");
+  const notes = "Confirm the interview date with the hiring team.";
+  await form.getByRole("textbox", { name: "Notes", exact: true }).fill(notes);
+  await form.getByRole("button", { name: "Save details", exact: true }).click();
+  const updatedCard = applicationCard(/Northwind Research.*Platform Engineer.*applied/i);
+  await updatedCard.locator("summary").waitFor();
+
   await button(/Logout/).click();
   await login();
   await nav(/Tracker/).click();
-  await page.getByText(/Northwind Labs.*Backend Engineer.*applied/i).first().waitFor();
+  const savedForm = await openDetails(updatedCard);
+  assert.equal(await savedForm.getByRole("textbox", { name: "Notes", exact: true }).inputValue(), notes);
   console.log("Signed-in browser workflow passed: upload, match, QA, revision, PDF and tracker.");
 } catch (error) {
   console.error(`Signed-in browser workflow failed at: ${step}`);
