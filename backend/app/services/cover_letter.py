@@ -317,14 +317,25 @@ def generate_skill_gap_analysis(
     job_description: str,
     *,
     on_busy: Callable[[float], None] | None = None,
+    ats_result: dict | None = None,
 ) -> dict:
     """Identify missing skills and generate prioritised learning recommendations."""
+    from dataclasses import asdict  # noqa: PLC0415
+
     from app.services.ats_scorer import PRIORITY_KEYWORDS, calculate_ats_score  # noqa: PLC0415
 
-    job_description = _sanitize_jd_for_prompt(job_description)
-    ats = calculate_ats_score(resume_text, job_description)
-    missing = ats.missing_keywords[:15]
-    priority_gaps = [kw for kw in missing if kw in PRIORITY_KEYWORDS][:5]
+    ats = (
+        ats_result
+        if ats_result is not None
+        else asdict(calculate_ats_score(resume_text, _sanitize_jd_for_prompt(job_description)))
+    )
+    missing = ats["missing_keywords"][:15]
+    explicit_gaps = [
+        item["term"]
+        for item in ats.get("qualification_evidence", [])
+        if item["status"] == "missing" and item["requirement"] in {"required", "preferred"}
+    ]
+    priority_gaps = (explicit_gaps or [kw for kw in missing if kw in PRIORITY_KEYWORDS])[:5]
 
     recommendations = []
     if priority_gaps:
@@ -336,8 +347,8 @@ def generate_skill_gap_analysis(
             recommendations = _skill_gap_via_langchain(priority_gaps)
 
     return {
-        "ats_score": ats.score,
-        "matched_skills": ats.matched_keywords[:20],
+        "ats_score": ats["score"],
+        "matched_skills": ats["matched_keywords"][:20],
         "missing_skills": missing,
         "priority_gaps": priority_gaps,
         "learning_recommendations": recommendations,
