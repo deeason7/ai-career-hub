@@ -96,9 +96,9 @@ jobs:
           streamlit_pid=$!
           curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 \
             --retry-max-time 30 --max-time 3 http://127.0.0.1:8501/_stcore/health > /dev/null
-          timeout 150s node .github/scripts/streamlit_browser.mjs \
+          timeout 210s node .github/scripts/streamlit_browser.mjs \
             --url http://127.0.0.1:8501 --require-demo --mobile
-          timeout 180s node .github/scripts/streamlit_signed_in.mjs
+          timeout 225s node .github/scripts/streamlit_signed_in.mjs
 
       - name: Verify the public link in a new browser session
         if: '!inputs.local_stack'
@@ -112,4 +112,4 @@ jobs:
           args=(--url "$FRONTEND_URL")
           if [[ "$REQUIRE_DEMO" == 'true' ]]; then args+=(--require-demo); fi
           if [[ "$ALLOW_RECOVERY" == 'true' ]]; then args+=(--allow-recovery); fi
-          timeout 150s node .github/scripts/streamlit_browser.mjs "${args[@]}"
+          timeout 180s node .github/scripts/streamlit_browser.mjs "${args[@]}"

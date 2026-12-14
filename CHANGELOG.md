@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-14
+
 The December 4 checkpoint reached `main` through
 [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) and deployed with the
 existing 4.4.3 version. The entries here include changes awaiting a release version.

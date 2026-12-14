@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
-import { loadChromium, probeBrowser } from "../streamlit_browser.mjs";
+import { launchChromium, probeBrowser } from "../streamlit_browser.mjs";
 
 const origin = "https://careerhub.test";
 const landing = '<main data-testid="stMain"><h1>AI Career Hub</h1><button>Login</button></main>';
 let browser;
 
 before(async () => {
-  browser = await loadChromium().launch({ channel: "chrome", timeout: 15_000 });
+  browser = await launchChromium();
 });
 
 after(async () => {

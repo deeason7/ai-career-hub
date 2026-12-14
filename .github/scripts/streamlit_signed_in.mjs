@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { loadChromium } from "./streamlit_browser.mjs";
+import { launchChromium } from "./streamlit_browser.mjs";
 
 const app = "http://127.0.0.1:8501";
 const api = "http://127.0.0.1:8000/api/v1";
@@ -36,7 +36,7 @@ const registration = await fetch(`${api}/auth/register`, {
 });
 assert.equal(registration.status, 201, "disposable account registration");
 
-const browser = await loadChromium().launch({ channel: "chrome", timeout: 15_000 });
+const browser = await launchChromium();
 let step = "sign in";
 let page;
 try {

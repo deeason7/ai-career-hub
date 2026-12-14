@@ -191,7 +191,7 @@ and reconciliation of older placeholder rows remain follow-up work.
 Service metadata. **No auth.**
 
 ```json
-{ "service": "AI Career Hub", "version": "4.4.3", "status": "healthy", "docs": "/docs" }
+{ "service": "AI Career Hub", "version": "4.5.0", "status": "healthy", "docs": "/docs" }
 ```
 
 #### `GET /health`
