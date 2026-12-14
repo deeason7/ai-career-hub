@@ -13,13 +13,11 @@ from careerhub_frontend.ui import (
     error_state,
     job_description_input,
     loading,
-    metric_tile,
     nav_to,
     page_header,
     poll_outcome,
     poll_task,
     render_ats_score,
-    score_tone,
     show_error,
 )
 
@@ -188,7 +186,7 @@ def page_job_match() -> None:
         with st.expander("View the analyzed job description"):
             st.text(submission["job_description"])
 
-    _render_analysis(completed["analysis"])
+    _render_analysis(completed["analysis"], submission=submission)
 
     st.divider()
     if st.button("✉️ Write a cover letter for this JD", type="primary", disabled=not analyzed_label):
@@ -196,90 +194,131 @@ def page_job_match() -> None:
         nav_to("cover_letter")
 
 
-def _render_analysis(data: dict) -> None:
-    """Render the combined analysis result in three tabs."""
-    ats = data.get("ats", {})
-    skill_gap = data.get("skill_gap", {})
-    questions = data.get("interview_questions", [])
+def _evidence_cards(items: list[dict], status: str) -> None:
+    relevant = [item for item in items if item.get("status") == status]
+    if not relevant:
+        st.caption("No qualifications recorded in this group.")
+    for item in relevant[:5]:
+        with st.container(border=True):
+            st.text(f"{item['term']} · {item['requirement'].title()}")
+            if excerpt := item.get("resume_excerpt") or item.get("job_excerpt"):
+                st.text(excerpt)
 
-    tab_ats, tab_gap, tab_interview = st.tabs(["🎯 ATS Score", "🔍 Skill Gap", "🎙️ Interview Prep"])
 
-    with tab_ats:
-        sem_score = ats.get("semantic_score", 0)
-        semantic_available = (ats.get("breakdown") or {}).get("semantic_weight", 0) > 0
+def render_match_overview(ats: dict, *, saved: bool = False) -> None:
+    """Render the same fit and evidence in the signed-in and guest journeys."""
+    if saved:
+        render_ats_score(ats, saved=True)
+    else:
         render_ats_score(ats)
-        st.caption(
-            "Semantic = sentence-transformer similarity (catches synonyms) · "
-            "Keywords = exact + bigram overlap · Structure = section presence & length."
-        )
-        if semantic_available and sem_score >= 70:
-            st.success("🧠 High semantic alignment — your resume language closely matches the JD.")
-        elif semantic_available and sem_score >= 45:
-            st.warning(
-                "🧠 Moderate semantic alignment — consider mirroring more of the JD's phrasing."
-            )
-        elif semantic_available:
-            st.error(
-                "🧠 Low semantic alignment — your resume may not address what this role requires."
-            )
-        section_scores = ats.get("section_scores", {})
-        if section_scores:
-            st.subheader("📊 Section Alignment with JD")
-            sec_cols = st.columns(len(section_scores))
-            for col, (sec, sec_score) in zip(sec_cols, section_scores.items(), strict=True):
-                with col:
-                    metric_tile(
-                        sec.title(),
-                        f"{sec_score}%" if sec_score > 0 else "—",
-                        tone=score_tone(sec_score, good=60, ok=35),
-                    )
-        st.divider()
-        col_l, col_r = st.columns(2)
-        with col_l:
-            st.subheader("✅ Matched Keywords")
-            chip_row(ats.get("matched_keywords", [])[:30], tone="good")
-        with col_r:
-            st.subheader("❌ Missing Keywords")
-            chip_row(ats.get("missing_keywords", [])[:20], tone="bad")
-        recs = ats.get("recommendations", [])
-        if recs:
-            st.subheader("💡 Recommendations")
-            for rec in recs:
-                st.markdown(f"- {rec}")
+    st.caption("Fit guidance for this posting. Employers use their own screening criteria.")
 
-    with tab_gap:
-        sg_score = skill_gap.get("ats_score", 0)
-        metric_tile("ATS Score", f"{sg_score}%", tone=score_tone(sg_score))
-        col_l, col_r = st.columns(2)
-        with col_l:
-            st.subheader("✅ Skills You Have")
-            chip_row(skill_gap.get("matched_skills", [])[:15], tone="good")
-        with col_r:
-            st.subheader("❌ Missing Skills")
-            chip_row(skill_gap.get("missing_skills", [])[:15], tone="bad")
-        priority_gaps = skill_gap.get("priority_gaps", [])
-        if priority_gaps:
-            st.subheader("🚨 Priority Gaps")
-            st.warning(", ".join(priority_gaps))
-        learning = skill_gap.get("learning_recommendations", [])
-        if learning:
-            st.subheader("📚 Learning Path")
+    evidence = ats.get("qualification_evidence") or []
+    matched, gaps = st.columns(2, gap="large")
+    with matched:
+        st.subheader("Strongest matches")
+        if evidence:
+            _evidence_cards(evidence, "matched")
+        else:
+            chip_row(ats.get("matched_keywords", [])[:5], tone="good")
+    with gaps:
+        st.subheader("Top gaps to check")
+        if evidence:
+            _evidence_cards(evidence, "missing")
+        else:
+            chip_row(ats.get("missing_keywords", [])[:5], tone="warn")
+
+    if actions := ats.get("recommendations"):
+        st.subheader("Next steps")
+        for action in actions:
+            st.write(f"- {action}")
+
+    section_scores = ats.get("section_scores") or {}
+    sections = ats.get("section_status") or {}
+    if section_scores or sections:
+        with st.expander("Résumé section alignment"):
+            for section in dict.fromkeys((*sections, *section_scores)):
+                value = section_scores.get(section)
+                if isinstance(value, (int, float)):
+                    st.progress(
+                        max(0.0, min(value / 100, 1.0)), text=f"{section.title()} · {value:g}/100"
+                    )
+                else:
+                    label = (
+                        "Section not found" if sections.get(section) == "missing" else "Unavailable"
+                    )
+                    st.text(f"{section.title()} · {label}")
+
+    with st.expander("Full qualification evidence"):
+        if evidence:
+            for item in evidence:
+                st.text(
+                    f"{item['term']} · {item['requirement'].title()} · {item['status'].title()}"
+                )
+                if item.get("job_excerpt"):
+                    st.text(f"Posting — {item['job_excerpt']}")
+                if item.get("resume_excerpt"):
+                    st.text(f"Résumé — {item['resume_excerpt']}")
+        else:
+            chip_row(ats.get("matched_keywords", []), tone="good")
+            chip_row(ats.get("missing_keywords", []), tone="warn")
+
+
+def _retry_stage(data: dict, submission: dict | None, stage: str, label: str) -> None:
+    errors = data.get("stage_errors") or {}
+    if stage not in errors:
+        return
+    st.warning(errors[stage])
+    if not submission or not st.button(f"Retry {label}", key=f"retry_job_match_{stage}"):
+        return
+    with loading(f"Preparing {label}…"):
+        try:
+            reply = api("post", f"/analysis/job-match/retry/{stage}", json=submission, timeout=90)
+        except requests.RequestException:
+            error_state("network")
+            return
+        if reply.status_code != 200:
+            error_state(reply)
+            return
+    payload = safe_json(reply, {})
+    key, kind = {"skill_gap": ("skill_gap", dict), "interview": ("interview_questions", list)}[
+        stage
+    ]
+    if not isinstance(payload, dict) or not isinstance(payload.get(key), kind):
+        show_error("The server returned an incomplete result. Try this step again.")
+        return
+    data[key] = payload[key]
+    errors.pop(stage, None)
+    st.rerun()
+
+
+def _render_analysis(data: dict, *, submission: dict | None = None) -> None:
+    overview, skill_tab, interview_tab = st.tabs(["Match overview", "Skill Gap", "Interview Prep"])
+    with overview:
+        render_match_overview(data.get("ats", {}))
+
+    with skill_tab:
+        _retry_stage(data, submission, "skill_gap", "skill guidance")
+        skill_gap = data.get("skill_gap", {})
+        if priority_gaps := skill_gap.get("priority_gaps"):
+            st.subheader("Priority qualifications")
+            chip_row(priority_gaps, tone="warn")
+        if learning := skill_gap.get("learning_recommendations"):
+            st.subheader("Learning suggestions")
             for rec in learning:
                 if isinstance(rec, dict):
-                    with st.expander(f"📖 {rec.get('skill', 'Skill')}"):
-                        if rec.get("resource"):
-                            st.markdown(f"**Resource:** {rec['resource']}")
-                        if rec.get("platform"):
-                            st.markdown(f"**Platform:** {rec['platform']}")
-                        if rec.get("timeline"):
-                            st.markdown(f"**Timeline:** {rec['timeline']}")
+                    with st.expander(rec.get("skill", "Skill")):
+                        for key in ("resource", "platform", "timeline"):
+                            if rec.get(key):
+                                st.write(f"**{key.title()}** · {rec[key]}")
                 else:
-                    st.markdown(f"- {rec}")
+                    st.write(rec)
 
-    with tab_interview:
-        if questions:
-            st.subheader(f"🎤 {len(questions)} Interview Questions")
-            for i, q in enumerate(questions, 1):
-                st.markdown(f"**{i}.** {q}")
-        else:
-            st.info("No interview questions generated. Try again with a more detailed JD.")
+    with interview_tab:
+        _retry_stage(data, submission, "interview", "interview questions")
+        if questions := data.get("interview_questions"):
+            st.subheader("Practice questions")
+            for index, question in enumerate(questions, 1):
+                st.write(f"{index}. {question}")
+        elif "interview" not in (data.get("stage_errors") or {}):
+            st.caption("This analysis returned no interview questions.")

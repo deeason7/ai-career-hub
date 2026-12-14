@@ -11,7 +11,15 @@
    other posting to compare the evidence and gaps.
 3. Generate a cover letter, review any flagged claims, or generate a tailored
    résumé that prioritizes the sample's existing experience. The guest demo
-   labels saved examples when live model calls are unavailable.
+   labels saved examples when live services are unavailable.
+4. Choose **Add to tracker**, then change the sample application stage and
+   choose **Save status**. Switch postings to add another card. Guest tracker
+   changes stay in the current demo session.
+
+When editing fictional fixtures or their scoring, run
+`PYTHONPATH=backend python .github/scripts/generate_demo_reference.py --write`
+from the repository root to refresh the bundled sample. CI checks it against
+the same fixture and keyword and structure scoring used by the backend.
 
 ## Explore the saved workspace
 

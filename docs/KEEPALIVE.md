@@ -13,11 +13,12 @@ failed match separately from the API dependency check. Use the visible wake
 control if Streamlit hibernates. The first result and any successful retry
 appear separately in the workflow summary.
 
-After the guest demo is deployed, dispatch **Keep Warm** with **Require demo**
-enabled. Set `STREAMLIT_DEMO_REQUIRED=true` after that verification passes to
-require the guest path on future checks. Keep the cleanup option off for this
-dispatch. Daily lifecycle cleanup has its own job. Review one week of first
-visits and recovery results before describing availability.
+Scheduled and post-deploy checks require the demo and a live match. A saved
+score is available to visitors during a temporary outage and produces a distinct
+browser check failure. Use **Keep Warm** with **Require demo** enabled to run the
+same check manually. Keep the cleanup option off for this dispatch. Daily
+lifecycle cleanup has its own job. Review one week of first visits and recovery
+results before describing availability.
 
 [Browser probe](../.github/scripts/streamlit_browser.mjs) ·
 [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) ·

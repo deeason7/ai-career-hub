@@ -11,7 +11,7 @@ on:
       require-demo:
         description: Require the public demo and complete its sample match
         type: boolean
-        default: false
+        default: true
       run-cleanup:
         description: Run production document cleanup from main
         type: boolean
@@ -48,7 +48,7 @@ jobs:
     uses: ./.github/workflows/streamlit-browser.yml
     with:
       url: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
-      require_demo: ${{ vars.STREAMLIT_DEMO_REQUIRED == 'true' || inputs.require-demo == true }}
+      require_demo: ${{ github.event_name == 'schedule' || inputs.require-demo == true }}
 
   cleanup:
     name: Lifecycle cleanup

@@ -1,9 +1,9 @@
 """Fictional fixtures and bounded, ephemeral public demo operations."""
 
 import logging
+import re
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import lru_cache
 
@@ -14,121 +14,75 @@ from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.services.cover_letter import generate_cover_letter
+from app.services.demo_fixtures import (
+    BULLET_COUNT,
+    EXPERIENCE,
+    SampleJob,
+    resume_text,
+    saved_analysis,
+)
 from app.services.llm_client import call_demo_structured
 from app.services.qa_service import passes_qa, review_cover_letter
 from app.services.resume_parser import parse_resume
 
 logger = logging.getLogger(__name__)
 
-NAME = "Maya Calder"
-SUMMARY = "Early-career engineer focused on Python services and applied AI."
-SKILLS = ["Python", "FastAPI", "PostgreSQL", "Docker", "GitHub Actions", "Qdrant", "n8n"]
-EDUCATION = {"degree": "B.S. Information Science", "institution": "Aster College", "year": "2025"}
-EXPERIENCE = (
-    (
-        "Data Engineering Intern",
-        "Cedar Transit Research",
-        "2025",
-        (
-            "Combined two review workflows into one n8n pipeline for 180 weekly support tickets.",
-            "Added deterministic Python checks and measured a 16% drop in model requests on a test set.",
-            "Wrote regression tests for ticket routing and documented the handoff to support staff.",
-        ),
-    ),
-    (
-        "Software Engineering Intern",
-        "Juniper Atlas Studio",
-        "2024",
-        (
-            "Built an internal FastAPI service that tracks review jobs in PostgreSQL.",
-            "Added Docker builds and GitHub Actions checks for API and database changes.",
-        ),
-    ),
-)
-PROJECT = (
-    "Trailnote",
-    "Built a document assistant that retrieves evidence from Qdrant and validates model responses.",
-)
-
-
-@dataclass(frozen=True)
-class SampleJob:
-    title: str
-    company: str
-    description: str
-
-    @property
-    def posting(self) -> str:
-        return f"{self.title}\n{self.company}\n\n{self.description}"
-
-
-JOBS = {
-    "platform": SampleJob(
-        "Backend Engineer",
-        "Northwind Labs",
-        "Build Python REST APIs using FastAPI and PostgreSQL. Test schema changes and ship "
-        "through Docker and CI/CD. Operate Redis queues and maintain services on AWS.",
-    ),
-    "applied-ai": SampleJob(
-        "Applied AI Engineer",
-        "Harbor Signal",
-        "Build document retrieval and evaluation tools in Python. Experience with Qdrant, "
-        "RAG, structured model outputs, and workflow automation helps. Use Terraform to "
-        "maintain repeatable infrastructure.",
-    ),
+_CONTACT_FIELDS = ("full_name", "email", "phone", "location", "linkedin_url", "github_url")
+_RECORDS = {
+    "experience": ("company", ("title", "company", "duration")),
+    "education": ("institution", ("degree", "institution", "year", "gpa")),
+    "projects": ("name", ("name",)),
 }
+_METRICS = re.compile(r"\d+(?:[.,]\d+)*(?:\s*%)?")
 
 
-def resume_text(priority: list[int] | None = None) -> str:
-    """Render only verified fixture facts, optionally ordered within each role."""
-    rank = {bullet_id: position for position, bullet_id in enumerate(priority or [])}
-    sections = [NAME, f"SUMMARY\n{SUMMARY}", "SKILLS\n" + ", ".join(SKILLS)]
-    roles = []
-    offset = 0
-    for title, company, year, bullets in EXPERIENCE:
-        ordered = sorted(enumerate(bullets, offset), key=lambda pair: rank.get(pair[0], len(rank)))
-        roles.append(f"{title} — {company} ({year})\n" + "\n".join(f"- {v}" for _, v in ordered))
-        offset += len(bullets)
-    sections.extend(
-        [
-            "EXPERIENCE\n" + "\n\n".join(roles),
-            f"PROJECTS\n{PROJECT[0]} — {PROJECT[1]}",
-            "EDUCATION\n" + " — ".join(EDUCATION.values()),
-        ]
-    )
-    return "\n\n".join(sections)
+def _fact_key(value: object) -> str:
+    return "".join(ch for ch in str(value).casefold() if ch.isalnum())
 
 
-def saved_analysis() -> dict:
-    return {
-        "full_name": NAME,
-        "summary": SUMMARY,
-        "skills": SKILLS,
-        "experience": [
-            {"title": title, "company": company, "duration": duration, "description": " ".join(v)}
-            for title, company, duration, v in EXPERIENCE
-        ],
-        "education": [EDUCATION],
-    }
+def _numbers(value: object) -> set[str]:
+    return {n.replace(",", "").replace(" ", "") for n in _METRICS.findall(str(value))}
+
+
+def _analysis_issues(output: dict, reference: dict) -> tuple[list[str], list[str]]:
+    missing = [field for field, value in reference.items() if value and not output.get(field)]
+    review = [
+        field
+        for field in _CONTACT_FIELDS
+        if output.get(field) and _fact_key(output[field]) != _fact_key(reference[field])
+    ]
+    for section, (identity, fixed_fields) in _RECORDS.items():
+        if not output.get(section):
+            continue
+        expected = {_fact_key(entry[identity]): entry for entry in reference[section]}
+        present = set()
+        for index, entry in enumerate(output[section]):
+            prefix = f"{section}[{index}]"
+            identity_key = _fact_key(entry.get(identity, ""))
+            source = expected.get(identity_key)
+            missing.extend(f"{prefix}.{key}" for key in reference[section][0] if not entry.get(key))
+            if not source:
+                if entry.get(identity):
+                    review.append(f"{prefix}.{identity}")
+                continue
+            present.add(identity_key)
+            review.extend(
+                f"{prefix}.{field}"
+                for field in fixed_fields
+                if entry.get(field) and _fact_key(entry[field]) != _fact_key(source[field])
+            )
+            if _numbers(entry.get("description", "")) - _numbers(source):
+                review.append(f"{prefix}.description")
+        missing.extend(
+            f"{section} ({expected[key][identity]})" for key in expected if key not in present
+        )
+    return missing, review
 
 
 def live_analysis() -> dict:
-    return parse_resume(resume_text(), call_model=call_demo_structured).model_dump()
-
-
-def saved_letter(job: SampleJob) -> dict:
-    return {
-        "text": (
-            f"Dear {job.company} hiring team,\n\n"
-            f"I'm applying for the {job.title} role. At Juniper Atlas Studio, I built an "
-            "internal FastAPI service that tracked review jobs in PostgreSQL. I also added "
-            "Docker builds and GitHub Actions checks for changes to the API and database.\n\n"
-            "At Cedar Transit Research, I combined two ticket review workflows into one n8n "
-            "pipeline. My Trailnote project gave me practice retrieving documents from Qdrant "
-            "and validating structured model responses. I'd like to bring that experience to "
-            f"{job.company}.\n\nSincerely,\n{NAME}"
-        )
-    }
+    output = parse_resume(resume_text(), call_model=call_demo_structured).model_dump()
+    missing, review = _analysis_issues(output, saved_analysis())
+    return {**output, "missing_fields": missing, "review_fields": review}
 
 
 def live_letter(job: SampleJob) -> dict:
@@ -150,11 +104,11 @@ def live_letter(job: SampleJob) -> dict:
 
 
 class BulletPriority(BaseModel):
-    order: list[int] = Field(min_length=5, max_length=5)
+    order: list[int] = Field(min_length=BULLET_COUNT, max_length=BULLET_COUNT)
 
 
 def live_resume(job: SampleJob) -> dict:
-    bullets = [bullet for _, _, _, role in EXPERIENCE for bullet in role]
+    bullets = [bullet for role in EXPERIENCE for bullet in role.bullets]
     facts = "\n".join(f"{i}: {bullet}" for i, bullet in enumerate(bullets))
     ranked = call_demo_structured(
         response_model=BulletPriority,
@@ -165,9 +119,22 @@ def live_resume(job: SampleJob) -> dict:
         user_prompt=f"Posting:\n{job.posting}\n\nEvidence:\n{facts}",
         temperature=0.0,
     )
-    if set(ranked.order) != set(range(len(bullets))):
+    if set(ranked.order) != set(range(BULLET_COUNT)):
         raise ValueError("Model returned an invalid order")
-    return {"text": resume_text(ranked.order)}
+    priority_evidence = []
+    offset = 0
+    for role in EXPERIENCE:
+        first = next(i for i in ranked.order if offset <= i < offset + len(role.bullets))
+        if first != offset:
+            priority_evidence.append(
+                {"role": role.title, "company": role.company, "bullet": bullets[first]}
+            )
+        offset += len(role.bullets)
+    return {
+        "text": resume_text(ranked.order),
+        "job_title": job.title,
+        "priority_evidence": priority_evidence,
+    }
 
 
 @lru_cache(maxsize=1)
@@ -194,10 +161,11 @@ return 0
 async def run_sample(live: Callable[[], dict], saved: Callable[[], dict], cost: int) -> dict:
     """Reserve the model call budget before generation; fail closed if Redis is unavailable."""
     if settings.DEMO_DAILY_MODEL_CALLS < cost:
-        return {"mode": "saved", **saved()}
+        return {"mode": "saved", "reason": "budget_disabled", **saved()}
     redis = _budget_client()
     lock_token = uuid.uuid4().hex
     locked = False
+    reason = "busy"
     try:
         locked = bool(await redis.set(_LOCK_KEY, lock_token, nx=True, ex=90))
         if locked:
@@ -206,9 +174,12 @@ async def run_sample(live: Callable[[], dict], saved: Callable[[], dict], cost: 
                 used, _ = await budget.incrby(day_key, cost).expire(day_key, 172_800).execute()
             if used <= settings.DEMO_DAILY_MODEL_CALLS:
                 return {"mode": "live", **await run_in_threadpool(live)}
+            reason = "daily_limit"
     except RedisError as exc:
+        reason = "budget_unavailable"
         logger.warning("Demo model budget unavailable: %s", type(exc).__name__)
     except Exception as exc:
+        reason = "provider_unavailable"
         logger.warning("Demo operation unavailable: %s", type(exc).__name__)
     finally:
         if locked:
@@ -216,4 +187,4 @@ async def run_sample(live: Callable[[], dict], saved: Callable[[], dict], cost: 
                 await redis.eval(_RELEASE_LOCK, 1, _LOCK_KEY, lock_token)
             except RedisError:
                 logger.warning("Demo model lock release failed; it will expire")
-    return {"mode": "saved", **saved()}
+    return {"mode": "saved", "reason": reason, **saved()}
