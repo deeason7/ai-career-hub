@@ -2,6 +2,27 @@
 
 [Deployment guide](../DEPLOYMENT.md) · [Workflow](../.github/workflows/keepwarm.yml) · [Checker](../.github/scripts/readiness.py)
 
+## Four-hour browser monitoring
+
+The scheduled workflow checks API readiness and opens the real Streamlit app
+in a clean Chromium session. It runs at minute 17 every four hours in UTC.
+The browser visits the normal app link, enters the guest demo and runs the
+sample match. This path uses zero generation calls and creates no account or
+document records. The workflow reports a sleep screen, startup failure or
+failed match separately from the API dependency check. Use the visible wake
+control if Streamlit hibernates. The first result and any successful retry
+appear separately in the workflow summary.
+
+After the guest demo is deployed, dispatch **Keep Warm** with **Require demo**
+enabled. Set `STREAMLIT_DEMO_REQUIRED=true` after that verification passes to
+require the guest path on future checks. Keep the cleanup option off for this
+dispatch. Daily lifecycle cleanup has its own job. Review one week of first
+visits and recovery results before describing availability.
+
+[Browser probe](../.github/scripts/streamlit_browser.mjs) ·
+[GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) ·
+[Streamlit hibernation](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app#app-hibernation)
+
 ## Current activation — December 4, 2026
 
 The corrected workflow is now on `main` after PR #224.

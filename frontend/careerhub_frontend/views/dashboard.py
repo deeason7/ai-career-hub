@@ -3,9 +3,9 @@
 import requests
 import streamlit as st
 
-import tour
-from api_client import api, safe_json
-from ui import (
+from careerhub_frontend import tour
+from careerhub_frontend.api_client import api, safe_json
+from careerhub_frontend.ui import (
     card,
     error_state,
     journey,

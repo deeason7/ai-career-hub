@@ -7,7 +7,7 @@ import pytest
 import requests
 import streamlit as st
 
-from api_client import _refresh_token, current_user
+from careerhub_frontend.api_client import _refresh_token, current_user
 
 
 class _SessionState(dict):
@@ -24,14 +24,14 @@ def response(status: int, body: dict | list) -> requests.Response:
 
 @pytest.mark.parametrize("status", [401, 403])
 def test_auth_rejection_invalidates_session(status):
-    with patch("api_client.api", return_value=response(status, {})):
+    with patch("careerhub_frontend.api_client.api", return_value=response(status, {})):
         assert current_user() is None
 
 
 @pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
 def test_service_error_remains_retryable(status):
     with (
-        patch("api_client.api", return_value=response(status, {})),
+        patch("careerhub_frontend.api_client.api", return_value=response(status, {})),
         pytest.raises(requests.HTTPError),
     ):
         current_user()
@@ -39,7 +39,7 @@ def test_service_error_remains_retryable(status):
 
 def test_network_error_remains_retryable():
     with (
-        patch("api_client.api", side_effect=requests.Timeout),
+        patch("careerhub_frontend.api_client.api", side_effect=requests.Timeout),
         pytest.raises(requests.Timeout),
     ):
         current_user()
@@ -48,7 +48,7 @@ def test_network_error_remains_retryable():
 @pytest.mark.parametrize("body", [{}, [], {"detail": "Service starting"}])
 def test_unexpected_profile_remains_retryable(body):
     with (
-        patch("api_client.api", return_value=response(200, body)),
+        patch("careerhub_frontend.api_client.api", return_value=response(200, body)),
         pytest.raises(requests.RequestException),
     ):
         current_user()
@@ -56,7 +56,7 @@ def test_unexpected_profile_remains_retryable(body):
 
 def test_profile_load_returns_authenticated_user():
     user = {"email": "jordan@example.com", "full_name": "Jordan"}
-    with patch("api_client.api", return_value=response(200, user)) as request:
+    with patch("careerhub_frontend.api_client.api", return_value=response(200, user)) as request:
         assert current_user() == user
     request.assert_called_once_with("get", "/auth/me", timeout=10)
 
@@ -66,8 +66,8 @@ def test_refresh_service_failure_does_not_look_like_expired_credentials(status, 
     state = _SessionState(token="expired-access", refresh_token="still-valid-refresh")
     monkeypatch.setattr(st, "session_state", state)
     with (
-        patch("api_client.requests.get", return_value=response(401, {})),
-        patch("api_client.requests.post", return_value=response(status, {})),
+        patch("careerhub_frontend.api_client.requests.get", return_value=response(401, {})),
+        patch("careerhub_frontend.api_client.requests.post", return_value=response(status, {})),
         pytest.raises(requests.HTTPError),
     ):
         current_user()
@@ -78,7 +78,7 @@ def test_refresh_network_failure_preserves_credentials(monkeypatch):
     state = {"refresh_token": "still-valid-refresh"}
     monkeypatch.setattr(st, "session_state", state)
     with (
-        patch("api_client.requests.post", side_effect=requests.Timeout),
+        patch("careerhub_frontend.api_client.requests.post", side_effect=requests.Timeout),
         pytest.raises(requests.Timeout),
     ):
         _refresh_token()
@@ -87,7 +87,7 @@ def test_refresh_network_failure_preserves_credentials(monkeypatch):
 
 def test_expired_refresh_requires_login(monkeypatch):
     monkeypatch.setattr(st, "session_state", {"refresh_token": "expired-refresh"})
-    with patch("api_client.requests.post", return_value=response(401, {})):
+    with patch("careerhub_frontend.api_client.requests.post", return_value=response(401, {})):
         assert _refresh_token() is False
 
 
@@ -100,7 +100,7 @@ def test_consecutive_refreshes_use_rotated_cookie(monkeypatch):
         reply.cookies.set("refresh_token", f"refresh-{generation}")
         replies.append(reply)
 
-    with patch("api_client.requests.post", side_effect=replies) as post:
+    with patch("careerhub_frontend.api_client.requests.post", side_effect=replies) as post:
         assert _refresh_token() is True
         assert _refresh_token() is True
 
@@ -119,7 +119,7 @@ def test_incomplete_refresh_response_preserves_credentials(monkeypatch, missing)
     if missing != "refresh":
         reply.cookies.set("refresh_token", "refresh-1")
     with (
-        patch("api_client.requests.post", return_value=reply),
+        patch("careerhub_frontend.api_client.requests.post", return_value=reply),
         pytest.raises(requests.RequestException),
     ):
         _refresh_token()

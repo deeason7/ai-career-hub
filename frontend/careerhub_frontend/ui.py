@@ -10,7 +10,7 @@ import html
 import requests
 import streamlit as st
 
-from components import (
+from careerhub_frontend.components import (
     job_description_input,
     lifecycle_badge,
     loading_spinner,
@@ -455,7 +455,7 @@ def error_state(resp_or_kind: requests.Response | str) -> None:
     Accepts a Response or an explicit kind string. Never collapses a 401 or a
     5xx into a generic "cold start", which is the bug this replaces.
     """
-    from api_client import detail  # lazy: keep this module import-light
+    from careerhub_frontend.api_client import detail  # lazy: keep this module import-light
 
     if isinstance(resp_or_kind, str):
         kind, resp = resp_or_kind, None
@@ -489,7 +489,7 @@ def _classify(code: int | None) -> str:
 
 def poll_task(path: str) -> tuple[int | None, dict]:
     """One tick of an async-task poll: (http_status, payload); (None, {}) on a network blip."""
-    from api_client import api, safe_json  # lazy: keep this module import-light
+    from careerhub_frontend.api_client import api, safe_json  # lazy: keep this module import-light
 
     try:
         resp = api("get", path)

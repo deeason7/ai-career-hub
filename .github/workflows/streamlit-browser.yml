@@ -1,0 +1,115 @@
+name: Streamlit browser verification
+
+on:
+  workflow_call:
+    inputs:
+      url:
+        type: string
+        default: ''
+      local_stack:
+        type: boolean
+        default: false
+      require_demo:
+        type: boolean
+        default: false
+      allow_recovery:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Chromium
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Install the pinned browser client
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          version=$(node -p 'require("./web/package.json").devDependencies["playwright-core"]')
+          browser_root="$RUNNER_TEMP/streamlit-browser"
+          npm install --prefix "$browser_root" --no-audit --no-fund --ignore-scripts "playwright-core@$version"
+          printf 'CAREER_HUB_BROWSER_ROOT=%s\n' "$browser_root" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-python@v7
+        if: inputs.local_stack
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: frontend/requirements.txt
+
+      - name: Verify browser result classification
+        if: inputs.local_stack
+        run: node --test .github/scripts/tests/test_streamlit_browser.mjs
+
+      - name: Exercise guest and signed-in Streamlit on the migrated stack
+        if: inputs.local_stack
+        shell: bash
+        env:
+          API_URL: http://127.0.0.1:8000/api/v1
+        run: |
+          python -m pip install -r frontend/requirements.txt
+          export PREVIEW_SIGNING_KEY="$(openssl rand -hex 32)"
+          export CAREER_HUB_PREVIEW_API_TOKEN="$(openssl rand -hex 32)"
+          cat > "$RUNNER_TEMP/streamlit-api-port.yml" <<'YAML'
+          services:
+            api:
+              ports: ["127.0.0.1:8000:8000"]
+              command: ["uvicorn", "streamlit_ci_api:app", "--host", "0.0.0.0", "--port", "8000"]
+              environment:
+                GROQ_API_KEY: "ci-fixture"
+                DEMO_DAILY_MODEL_CALLS: "0"
+              volumes:
+                - ./.github/scripts/streamlit_ci_api.py:/app/streamlit_ci_api.py:ro
+          YAML
+          stack=(docker compose --env-file /dev/null -p streamlit-browser
+            -f docker-compose.preview.yml -f "$RUNNER_TEMP/streamlit-api-port.yml")
+          streamlit_pid=""
+          cleanup() {
+            local status=$?
+            if [[ -n "$streamlit_pid" ]]; then kill "$streamlit_pid" 2>/dev/null || true; fi
+            if ((status != 0)); then
+              "${stack[@]}" logs --tail 40 api || true
+              tail -n 40 "$RUNNER_TEMP/streamlit.log" || true
+            fi
+            "${stack[@]}" down --volumes
+          }
+          trap cleanup EXIT
+
+          "${stack[@]}" up --detach --build api
+          timeout 180s python .github/scripts/readiness.py --api-base http://127.0.0.1:8000 \
+            --require-redis --attempts 12 --retry-delay 5 --request-timeout 8
+          python -m streamlit run frontend/app.py --server.headless true \
+            --server.address 127.0.0.1 --server.port 8501 --browser.gatherUsageStats false \
+            > "$RUNNER_TEMP/streamlit.log" 2>&1 &
+          streamlit_pid=$!
+          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 \
+            --retry-max-time 30 --max-time 3 http://127.0.0.1:8501/_stcore/health > /dev/null
+          timeout 150s node .github/scripts/streamlit_browser.mjs \
+            --url http://127.0.0.1:8501 --require-demo --mobile
+          timeout 180s node .github/scripts/streamlit_signed_in.mjs
+
+      - name: Verify the public link in a new browser session
+        if: '!inputs.local_stack'
+        timeout-minutes: 4
+        shell: bash
+        env:
+          FRONTEND_URL: ${{ inputs.url }}
+          REQUIRE_DEMO: ${{ inputs.require_demo }}
+          ALLOW_RECOVERY: ${{ inputs.allow_recovery }}
+        run: |
+          args=(--url "$FRONTEND_URL")
+          if [[ "$REQUIRE_DEMO" == 'true' ]]; then args+=(--require-demo); fi
+          if [[ "$ALLOW_RECOVERY" == 'true' ]]; then args+=(--allow-recovery); fi
+          timeout 150s node .github/scripts/streamlit_browser.mjs "${args[@]}"

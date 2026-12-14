@@ -5,8 +5,16 @@ from datetime import date
 import requests
 import streamlit as st
 
-from api_client import api, detail, safe_json
-from ui import empty_state, error_state, nav_to, page_header, show_error, show_success, status_icon
+from careerhub_frontend.api_client import api, detail, safe_json
+from careerhub_frontend.ui import (
+    empty_state,
+    error_state,
+    nav_to,
+    page_header,
+    show_error,
+    show_success,
+    status_icon,
+)
 
 _PAGE_SIZE = 20
 

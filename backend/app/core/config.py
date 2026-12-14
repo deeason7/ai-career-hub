@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import computed_field, field_validator
+from pydantic import Field, computed_field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     # AI — Groq (takes priority over Ollama when set; get a key at console.groq.com)
     GROQ_API_KEY: str = ""
     GROQ_LLM_MODEL: str = "openai/gpt-oss-20b"
+    DEMO_DAILY_MODEL_CALLS: int = Field(default=40, ge=0)
 
     # Vector store for RAG embeddings — "chroma" (persistent local) or "qdrant" (managed).
     # Literal so a typo'd value refuses to boot instead of silently selecting Chroma.

@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from ui import render_ats_score
+from careerhub_frontend.ui import render_ats_score
 
 
 @pytest.mark.parametrize(
@@ -25,7 +25,10 @@ def test_scorecard_uses_actual_weights(weights, expected, unavailable):
         ),
     }
 
-    with patch("ui.st.html") as html, patch("ui.st.warning") as warning:
+    with (
+        patch("careerhub_frontend.ui.st.html") as html,
+        patch("careerhub_frontend.ui.st.warning") as warning,
+    ):
         render_ats_score(ats)
 
     rendered = html.call_args.args[0]
@@ -40,9 +43,9 @@ def test_scorecard_uses_actual_weights(weights, expected, unavailable):
 
 def test_legacy_result_does_not_invent_weights_or_an_outage():
     with (
-        patch("ui.st.html") as html,
-        patch("ui.st.warning") as warning,
-        patch("ui.st.caption") as caption,
+        patch("careerhub_frontend.ui.st.html") as html,
+        patch("careerhub_frontend.ui.st.warning") as warning,
+        patch("careerhub_frontend.ui.st.caption") as caption,
     ):
         render_ats_score({"score": 62, "semantic_score": 0})
 
@@ -52,8 +55,8 @@ def test_legacy_result_does_not_invent_weights_or_an_outage():
 
 
 def test_both_analysis_pages_render_the_shared_scorecard(monkeypatch):
-    import ui
-    from views import agent, job_match
+    from careerhub_frontend import ui
+    from careerhub_frontend.views import agent, job_match
 
     streamlit = MagicMock()
     streamlit.tabs.side_effect = lambda labels: [MagicMock() for _ in labels]
@@ -65,10 +68,10 @@ def test_both_analysis_pages_render_the_shared_scorecard(monkeypatch):
         monkeypatch.setattr(module, "st", streamlit)
 
     ats = {"score": 60, "breakdown": {"semantic_weight": 0}}
-    with patch("views.job_match.render_ats_score") as card:
+    with patch("careerhub_frontend.views.job_match.render_ats_score") as card:
         job_match._render_analysis({"ats": ats})
     card.assert_called_once_with(ats)
 
-    with patch("views.agent.render_ats_score") as card:
+    with patch("careerhub_frontend.views.agent.render_ats_score") as card:
         agent._render_results({"full_results": {"ats_result": ats}})
     card.assert_called_once_with(ats)

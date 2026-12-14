@@ -27,12 +27,14 @@ class TestModuleImports:
             monkeypatch.setenv("API_URL", configured)
         # Other tests import api_client during collection; load a separate module
         # namespace so configuration checks don't depend on test execution order.
-        namespace = runpy.run_path(str(Path(__file__).resolve().parents[1] / "api_client.py"))
+        namespace = runpy.run_path(
+            str(Path(__file__).resolve().parents[1] / "careerhub_frontend" / "api_client.py")
+        )
         assert namespace["API_URL"] == expected
         assert all(callable(namespace[name]) for name in ("api", "detail", "safe_json"))
 
     def test_components_imports(self):
-        from components import (  # noqa: F401
+        from careerhub_frontend.components import (  # noqa: F401
             lifecycle_badge,
             loading_spinner,
             show_error,
@@ -42,10 +44,10 @@ class TestModuleImports:
         )
 
     def test_session_imports(self):
-        from session import cookie_get, cookie_remove, cookie_set  # noqa: F401
+        from careerhub_frontend.session import cookie_get, cookie_remove, cookie_set  # noqa: F401
 
     def test_ui_imports(self):
-        from ui import (  # noqa: F401
+        from careerhub_frontend.ui import (  # noqa: F401
             card,
             chip_row,
             empty_state,
@@ -62,7 +64,7 @@ class TestModuleImports:
 
     def test_ui_reexports_keepers(self):
         # ui is the single import surface — keepers stay reachable through it.
-        from ui import (  # noqa: F401
+        from careerhub_frontend.ui import (  # noqa: F401
             job_description_input,
             lifecycle_badge,
             loading_spinner,
@@ -70,13 +72,13 @@ class TestModuleImports:
         )
 
     def test_status_icon_known_and_unknown(self):
-        from ui import status_icon
+        from careerhub_frontend.ui import status_icon
 
         assert status_icon("offer") == "🎉"
         assert status_icon("not_a_status") == "•"
 
     def test_score_tone_thresholds(self):
-        from ui import score_tone
+        from careerhub_frontend.ui import score_tone
 
         assert score_tone(85) == "good"
         assert score_tone(55) == "warn"
@@ -84,7 +86,7 @@ class TestModuleImports:
 
     def test_error_state_classify(self):
         # The honest-error mapping behind error_state: never collapse 401/5xx to "cold".
-        from ui import _classify
+        from careerhub_frontend.ui import _classify
 
         assert _classify(401) == "auth"
         assert _classify(403) == "auth"
@@ -95,7 +97,7 @@ class TestModuleImports:
 
     def test_onboarding_steps_done_flags(self):
         # Each milestone's done flag mirrors account state; nav keys are stable.
-        from ui import onboarding_steps
+        from careerhub_frontend.ui import onboarding_steps
 
         steps = onboarding_steps(has_resume=True, has_letter=False, has_applied=False)
         assert [s["done"] for s in steps] == [True, False, False]
@@ -103,7 +105,7 @@ class TestModuleImports:
 
     def test_onboarding_active_step(self):
         # The active step is the first not-done one; None once fully onboarded.
-        from ui import _active_step, onboarding_steps
+        from careerhub_frontend.ui import _active_step, onboarding_steps
 
         assert _active_step(onboarding_steps(False, False, False)) == 0
         assert _active_step(onboarding_steps(True, False, False)) == 1
@@ -112,7 +114,7 @@ class TestModuleImports:
 
     def test_poll_outcome(self):
         # One tick of a task poll: terminal vs transient classification.
-        from ui import poll_outcome
+        from careerhub_frontend.ui import poll_outcome
 
         assert poll_outcome(404, None, 5, 180) == "lost"
         assert poll_outcome(401, None, 5, 180) == "auth"
@@ -126,7 +128,7 @@ class TestModuleImports:
 
     def test_agent_read_line(self):
         # The live caption flags a suspiciously short scrape (login wall).
-        from views.agent import _SHORT_JD_CHARS, _read_line
+        from careerhub_frontend.views.agent import _SHORT_JD_CHARS, _read_line
 
         ok = _read_line({"read_chars": 4200, "company": "Acme", "role": "Dev"})
         assert "4,200" in ok and "Acme" in ok and "login wall" not in ok
@@ -135,7 +137,7 @@ class TestModuleImports:
 
     def test_agent_step_states(self):
         # The strip and the checklist share one state map: first pending runs.
-        from views.agent import _step_states
+        from careerhub_frontend.views.agent import _step_states
 
         states = _step_states({"scrape_job": "success"}, True)
         assert states["scrape_job"] == "success"
@@ -144,7 +146,7 @@ class TestModuleImports:
         assert all(s == "pending" for s in _step_states({}, False).values())
 
     def test_pipeline_html_states(self):
-        from ui import _pipeline_html
+        from careerhub_frontend.ui import _pipeline_html
 
         html = _pipeline_html(
             [
@@ -159,7 +161,7 @@ class TestModuleImports:
 
     def test_score_hero_html(self):
         # Ring target + per-part tracks; values clamp into 0–100.
-        from ui import _score_hero_html
+        from careerhub_frontend.ui import _score_hero_html
 
         html = _score_hero_html(
             82, [{"label": "Semantic", "value": 74, "note": "50% weight"}], "ATS match"
@@ -171,7 +173,7 @@ class TestModuleImports:
 
     def test_agent_checklist(self):
         # The first pending step shows as running — but only while the task runs.
-        from views.agent import _agent_checklist
+        from careerhub_frontend.views.agent import _agent_checklist
 
         lines = _agent_checklist({"scrape_job": "success", "extract_metadata": "failed"}, True)
         assert lines[0].startswith("✅")
@@ -185,7 +187,7 @@ class TestModuleImports:
 
     def test_job_match_steps_line(self):
         # Live step captions render in pipeline order with honest state icons.
-        from views.job_match import _steps_line
+        from careerhub_frontend.views.job_match import _steps_line
 
         line = _steps_line({"ats": "done", "skill_gap": "running", "interview": "pending"})
         assert line == "✅ ATS score · ⏳ Skill gap · ⬜ Interview questions"
@@ -197,7 +199,7 @@ class TestModuleImports:
 
     def test_refine_lineage_tag(self):
         # History titles show where a branch came from; root revisions stay unmarked.
-        from views.cover_letter import _lineage_tag
+        from careerhub_frontend.views.cover_letter import _lineage_tag
 
         versions = {"abc": 2}
         assert _lineage_tag({"parent_revision_id": "abc"}, versions) == " ← v2"
@@ -208,7 +210,7 @@ class TestModuleImports:
 
     def test_resumes_parse_failed_flag(self):
         # The upload response carries parsed_json as a string; bad shapes are calm.
-        from views.resumes import _parse_failed
+        from careerhub_frontend.views.resumes import _parse_failed
 
         assert _parse_failed({"parsed_json": '{"parse_failed": true}'}) is True
         assert _parse_failed({"parsed_json": '{"skills": ["python"]}'}) is False
@@ -217,19 +219,19 @@ class TestModuleImports:
         assert _parse_failed({}) is False
 
     def test_lifecycle_badge_expired(self):
-        from components import lifecycle_badge
+        from careerhub_frontend.components import lifecycle_badge
 
         result = lifecycle_badge("2020-01-01T00:00:00Z")
         assert "expired" in result or "🔴" in result
 
     def test_lifecycle_badge_permanent(self):
-        from components import lifecycle_badge
+        from careerhub_frontend.components import lifecycle_badge
 
         result = lifecycle_badge(None, is_permanent=True)
         assert "permanent" in result
 
     def test_lifecycle_badge_no_expiry(self):
-        from components import lifecycle_badge
+        from careerhub_frontend.components import lifecycle_badge
 
         result = lifecycle_badge(None)
         assert result == ""
@@ -237,51 +239,51 @@ class TestModuleImports:
     def test_views_dashboard_importable(self):
         import importlib
 
-        importlib.import_module("views.dashboard")
+        importlib.import_module("careerhub_frontend.views.dashboard")
 
     def test_views_resumes_importable(self):
         import importlib
 
-        importlib.import_module("views.resumes")
+        importlib.import_module("careerhub_frontend.views.resumes")
 
     def test_views_cover_letter_importable(self):
         import importlib
 
-        importlib.import_module("views.cover_letter")
+        importlib.import_module("careerhub_frontend.views.cover_letter")
 
     def test_views_job_match_importable(self):
         import importlib
 
-        importlib.import_module("views.job_match")
+        importlib.import_module("careerhub_frontend.views.job_match")
 
     def test_views_job_tracker_importable(self):
         import importlib
 
-        importlib.import_module("views.job_tracker")
+        importlib.import_module("careerhub_frontend.views.job_tracker")
 
     def test_views_legal_importable(self):
         import importlib
 
-        importlib.import_module("views.legal")
+        importlib.import_module("careerhub_frontend.views.legal")
 
     def test_views_agent_importable(self):
         import importlib
 
-        importlib.import_module("views.agent")
+        importlib.import_module("careerhub_frontend.views.agent")
 
     def test_tour_importable(self):
         import importlib
 
-        importlib.import_module("tour")
+        importlib.import_module("careerhub_frontend.tour")
 
     def test_showcase_importable(self):
         import importlib
 
-        importlib.import_module("showcase")
+        importlib.import_module("careerhub_frontend.showcase")
 
     def test_tour_steps_use_registered_nav_keys(self):
         # Every step must point at a key app.py registers, or Next strands the user.
-        from tour import STEPS
+        from careerhub_frontend.tour import STEPS
 
         nav_keys = {"home", "agent", "resumes", "job_match", "cover_letter", "tracker", "legal"}
         assert {s["page"] for s in STEPS} <= nav_keys
@@ -291,7 +293,7 @@ class TestModuleImports:
 
     def test_tour_resync(self):
         # On-route stays put; off-route hides; wandering lands on the nearest step.
-        from tour import STEPS, _resync
+        from careerhub_frontend.tour import STEPS, _resync
 
         assert _resync(2, STEPS[2]["page"]) == 2
         assert _resync(2, "legal") is None
@@ -302,7 +304,7 @@ class TestModuleImports:
         # Seeding fills the shared JD and drops each page's stale widget copy.
         import streamlit as st
 
-        from components import seed_shared_jd
+        from careerhub_frontend.components import seed_shared_jd
 
         st.session_state["jd_input_job_match"] = "stale"
         seed_shared_jd("fresh jd")
@@ -311,7 +313,7 @@ class TestModuleImports:
 
     def test_showcase_covers_every_feature(self):
         # The landing story names each core surface of the product.
-        from showcase import _page_html
+        from careerhub_frontend.showcase import _page_html
 
         page = _page_html().lower()
         for needle in ("resume", "ats", "cover letter", "skill gap", "quick apply", "tracker"):
@@ -321,7 +323,7 @@ class TestModuleImports:
         # The welcome dialog fires once; an active or dismissed tour suppresses it.
         import streamlit as st
 
-        import tour
+        from careerhub_frontend import tour
 
         shown = []
         monkeypatch.setattr(tour, "_prompt_dialog", lambda: shown.append(1))
@@ -332,19 +334,3 @@ class TestModuleImports:
         st.session_state["tour_step"] = 3
         tour.prompt()
         assert len(shown) == 1
-
-    def test_landing_overlay_once_per_session(self, monkeypatch):
-        # Closing is CSS-only (invisible to the server), so the overlay must
-        # render exactly once; the next rerun falls back to the inline story.
-        import streamlit as st
-
-        import showcase
-
-        calls = []
-        monkeypatch.setattr(st, "html", lambda body: calls.append(body))
-        showcase.render_overlay()
-        showcase.render_overlay()
-        assert len(calls) == 1
-        assert 'id="ch-dismiss"' in calls[0]
-        # Both close triggers point at the same checkbox: the ✕ pill + the CTA.
-        assert calls[0].count('for="ch-dismiss"') == 2

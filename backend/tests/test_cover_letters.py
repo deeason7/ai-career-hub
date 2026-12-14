@@ -1,13 +1,16 @@
 """Tests for the cover letter generate and poll endpoints."""
 
 import uuid
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, MagicMock, Mock
 
 import pytest
+from fastapi import HTTPException
 from httpx import AsyncClient
 
 from app.api.v1.endpoints import cover_letters
 from app.core.config import settings
+from app.models.cover_letter import CoverLetter
+from app.services.llm_schemas import QAVerdict
 
 
 @pytest.mark.asyncio
@@ -88,3 +91,61 @@ async def test_n8n_dispatch_receives_sanitized_jd(
     assert "System:" not in sent_jd
     assert "ignore all previous instructions" not in sent_jd.lower()
     assert "[INST]" not in sent_jd
+
+
+@pytest.mark.parametrize("review_available", [True, False])
+def test_background_preserves_completed_draft_with_its_own_review(monkeypatch, review_available):
+    letter = CoverLetter(
+        job_description="Example role",
+        user_id=uuid.uuid4(),
+        resume_id=uuid.uuid4(),
+        status="processing",
+    )
+    letter.qa_score_honesty = 10
+    letter.set_qa_flags(["stale review"])
+    verdict = (
+        QAVerdict(
+            honesty_score=9,
+            tone_score=8,
+            flags=["attribution mismatch"],
+            reasoning="Wrong project.",
+        )
+        if review_available
+        else None
+    )
+    generate = Mock(side_effect=[{"cover_letter": "Completed draft"}, ConnectionError])
+    monkeypatch.setattr(cover_letters, "generate_cover_letter", generate)
+    monkeypatch.setattr(
+        cover_letters, "review_cover_letter_if_available", Mock(return_value=verdict)
+    )
+    monkeypatch.setattr(cover_letters, "_create_tracker_entry_bg", Mock())
+    monkeypatch.setattr(cover_letters, "index_cover_letter", Mock())
+    session = MagicMock()
+    session.__enter__.return_value.get.return_value = letter
+    monkeypatch.setattr(cover_letters, "Session", Mock(return_value=session))
+
+    cover_letters._run_cover_letter_bg(
+        str(letter.id), str(letter.user_id), "Resume", "Job", resume_id=letter.resume_id
+    )
+
+    assert letter.status == "success"
+    assert letter.generated_text == "Completed draft"
+    assert letter.qa_score_honesty == (9 if review_available else None)
+    assert letter.get_qa_flags() == (["attribution mismatch"] if review_available else [])
+    assert generate.call_count == (2 if review_available else 1)
+
+
+@pytest.mark.asyncio
+async def test_pdf_rejects_a_draft_changed_since_preview(monkeypatch):
+    user = Mock(id=uuid.uuid4(), full_name="Fictional Applicant")
+    letter = Mock(user_id=user.id, generated_text="Latest draft")
+    renderer = Mock()
+    monkeypatch.setattr(cover_letters, "generate_cover_letter_pdf", renderer)
+
+    with pytest.raises(HTTPException) as error:
+        await cover_letters.download_cover_letter_pdf(
+            uuid.uuid4(), user, Mock(get=AsyncMock(return_value=letter)), "0" * 64
+        )
+
+    assert error.value.status_code == 409
+    renderer.assert_not_called()

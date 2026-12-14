@@ -4,6 +4,7 @@ import io
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from typing import Annotated
 
 import httpx
@@ -29,7 +30,12 @@ from app.services import audit_logger
 from app.services.cover_letter import generate_cover_letter, refine_cover_letter
 from app.services.lifecycle import set_cover_letter_expiry
 from app.services.pdf_generator import generate_cover_letter_pdf
-from app.services.qa_service import HALLUCINATION_THRESHOLD
+from app.services.qa_service import (
+    MAX_QA_RETRIES,
+    passes_qa,
+    qa_review_status,
+    review_cover_letter_if_available,
+)
 from app.services.saved_application import index_cover_letter
 
 logger = logging.getLogger(__name__)
@@ -90,13 +96,6 @@ def _run_cover_letter_bg(
     resume_id: uuid.UUID,
 ) -> None:
     """Generate a cover letter, run QA review, and persist the result."""
-    from app.services.qa_service import (  # noqa: PLC0415
-        HALLUCINATION_THRESHOLD,
-        MAX_QA_RETRIES,
-        passes_qa,
-        review_cover_letter,
-    )
-
     logger.info("Background: generating cover letter %s", cover_letter_id)
     try:
         cover_letter_text = None
@@ -104,27 +103,31 @@ def _run_cover_letter_bg(
         retries = 0
 
         for attempt in range(1 + MAX_QA_RETRIES):
-            result = generate_cover_letter(
-                resume_text, job_description, user_id=uuid.UUID(user_id), resume_id=resume_id
-            )
-            cover_letter_text = result["cover_letter"]
-
             try:
-                verdict = review_cover_letter(
-                    cover_letter=cover_letter_text,
-                    resume_text=resume_text,
-                    job_description=job_description,
+                result = generate_cover_letter(
+                    resume_text, job_description, user_id=uuid.UUID(user_id), resume_id=resume_id
                 )
-            except Exception as qa_exc:
+                generated_text = result["cover_letter"].strip()
+                if not generated_text:
+                    raise ValueError("Generation produced no text")
+            except Exception as exc:
+                if cover_letter_text is None:
+                    raise
                 logger.warning(
-                    "QA review failed for %s (attempt %d): %s",
+                    "Cover-letter regeneration failed for %s (%s); keeping reviewed draft",
                     cover_letter_id,
-                    attempt + 1,
-                    qa_exc,
+                    type(exc).__name__,
                 )
-                verdict = None
                 break
 
+            cover_letter_text = generated_text
+            retries = attempt
+            verdict = review_cover_letter_if_available(
+                cover_letter_text, resume_text, job_description
+            )
+            if verdict is None:
+                logger.info("Cover letter %s will be saved with QA unavailable", cover_letter_id)
+                break
             if passes_qa(verdict):
                 logger.info(
                     "QA passed for %s on attempt %d (honesty=%d)",
@@ -134,17 +137,6 @@ def _run_cover_letter_bg(
                 )
                 break
 
-            retries = attempt + 1
-            if retries <= MAX_QA_RETRIES:
-                logger.info(
-                    "QA below threshold for %s (honesty=%d < %d), regenerating (attempt %d/%d)",
-                    cover_letter_id,
-                    verdict.honesty_score,
-                    HALLUCINATION_THRESHOLD,
-                    retries,
-                    MAX_QA_RETRIES,
-                )
-
         with Session(sync_engine) as session:
             cl = session.get(CoverLetter, uuid.UUID(cover_letter_id))
             if cl:
@@ -152,10 +144,9 @@ def _run_cover_letter_bg(
                 cl.status = "success"
                 cl.qa_retries = retries
 
-                if verdict:
-                    cl.qa_score_honesty = verdict.honesty_score
-                    cl.qa_score_tone = verdict.tone_score
-                    cl.set_qa_flags(verdict.flags)
+                cl.qa_score_honesty = verdict.honesty_score if verdict else None
+                cl.qa_score_tone = verdict.tone_score if verdict else None
+                cl.set_qa_flags(verdict.flags if verdict else [])
 
                 session.add(cl)
                 session.commit()
@@ -368,15 +359,18 @@ async def poll_task_status(
         "result": cl.generated_text if cl.status == "success" else None,
     }
 
-    # Include QA data when available — frontend can display scores and warnings
-    if cl.status == "success" and cl.qa_score_honesty is not None:
-        response["qa"] = {
-            "honesty_score": cl.qa_score_honesty,
-            "tone_score": cl.qa_score_tone,
-            "flags": cl.get_qa_flags(),
-            "retries": cl.qa_retries,
-            "passed": cl.qa_score_honesty >= HALLUCINATION_THRESHOLD,
-        }
+    if cl.status == "success":
+        flags = cl.get_qa_flags()
+        review_status = qa_review_status(cl.qa_score_honesty, flags)
+        response["qa_review_status"] = review_status
+        if cl.qa_score_honesty is not None:
+            response["qa"] = {
+                "honesty_score": cl.qa_score_honesty,
+                "tone_score": cl.qa_score_tone,
+                "flags": flags,
+                "retries": cl.qa_retries,
+                "passed": review_status == "passed",
+            }
 
     return response
 
@@ -399,6 +393,7 @@ async def download_cover_letter_pdf(
     cover_letter_id: uuid.UUID,
     current_user: Annotated[User, Depends(get_current_user)],
     session: Annotated[AsyncSession, Depends(get_async_session)],
+    draft_digest: Annotated[str | None, Query(pattern=r"^[a-f0-9]{64}$")] = None,
 ) -> StreamingResponse:
     """Stream a professionally formatted PDF of the cover letter."""
     cl = await session.get(CoverLetter, cover_letter_id)
@@ -408,6 +403,11 @@ async def download_cover_letter_pdf(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Cover letter has not been generated yet.",
+        )
+    if draft_digest is not None and draft_digest != sha256(cl.generated_text.encode()).hexdigest():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The active draft changed. Review the latest version before exporting.",
         )
 
     user_name = current_user.full_name or ""
@@ -429,8 +429,6 @@ def _run_refine_bg(
     job_description: str,
     user_command: str,
 ) -> None:
-    from app.services.qa_service import review_cover_letter  # noqa: PLC0415
-
     logger.info("Background: refining cover letter %s (revision %s)", cover_letter_id, revision_id)
     try:
         result = refine_cover_letter(original_text, resume_text, job_description, user_command)
@@ -438,24 +436,15 @@ def _run_refine_bg(
         if not refined_text:
             raise ValueError("Refinement produced no text")
 
-        try:
-            verdict = review_cover_letter(
-                cover_letter=refined_text,
-                resume_text=resume_text,
-                job_description=job_description,
-            )
-        except Exception as exc:
-            logger.warning("QA review failed for revision %s: %s", revision_id, exc)
-            verdict = None
+        verdict = review_cover_letter_if_available(refined_text, resume_text, job_description)
 
         with Session(sync_engine) as session:
             rev = session.get(CoverLetterRevision, uuid.UUID(revision_id))
             if rev:
                 rev.generated_text = refined_text
-                if verdict:
-                    rev.qa_score_honesty = verdict.honesty_score
-                    rev.qa_score_tone = verdict.tone_score
-                    rev.set_qa_flags(verdict.flags)
+                rev.qa_score_honesty = verdict.honesty_score if verdict else None
+                rev.qa_score_tone = verdict.tone_score if verdict else None
+                rev.set_qa_flags(verdict.flags if verdict else [])
                 session.add(rev)
                 session.commit()
     except Exception as exc:

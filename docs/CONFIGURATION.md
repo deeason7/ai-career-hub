@@ -69,6 +69,7 @@ A nonempty `GROQ_API_KEY` selects Groq through `instructor`; otherwise the LLM c
 |---|---|---|
 | `GROQ_API_KEY` | `""` | Groq credential; selects the hosted LLM path when present |
 | `GROQ_LLM_MODEL` | `openai/gpt-oss-20b` | Groq model identifier |
+| `DEMO_DAILY_MODEL_CALLS` | `40` | Shared UTC-day quota reserved for live public demo calls. A letter reserves two calls, including review. Use `0` to serve saved samples. Live demo calls require Redis for quota enforcement. |
 | `OLLAMA_BASE_URL` | `http://ollama:11434` | Local Ollama endpoint |
 | `OLLAMA_LLM_MODEL` | `llama3.2:3b` | Ollama chat model |
 | `OLLAMA_EMBED_MODEL` | `nomic-embed-text` | Ollama embedding model used by the legacy retrieval fallback |
