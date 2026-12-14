@@ -6,10 +6,12 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const login = (frame) => frame.getByTestId("stMain").getByRole("button", { name: /^(Login|Sign in)$/i });
-const demo = (frame) => frame.getByRole("button", { name: "Request demo", exact: true });
+const demo = (frame) => frame.locator(".st-key-landing-hero")
+  .getByRole("button", { name: "Request demo", exact: true });
 const sample = (frame) => frame.getByRole("button", { name: "Analyze résumé", exact: true });
 const match = (frame) => frame.getByRole("button", { name: "Run Job Match", exact: true });
 const results = (frame) => frame.getByRole("heading", { name: "Job Match Results", exact: true });
+const savedResults = (frame) => frame.getByRole("heading", { name: "Saved Job Match Results", exact: true });
 
 const problems = [
   ["asleep", (frame) => frame.getByText(/get this app back up|app has gone to sleep/i)],
@@ -69,7 +71,10 @@ export async function probeBrowser(browser, url, {
 
     failure = "landing-unusable";
     await landing.frame.getByRole("heading", { name: /AI Career Hub/ }).first().waitFor({ timeout: remaining() });
-    const demoButton = demo(landing.frame);
+    const heroButton = demo(landing.frame);
+    // Older builds only have one demo button. New builds scope the probe to its hero.
+    const demoButton = await heroButton.isVisible() ? heroButton
+      : landing.frame.getByRole("button", { name: "Request demo", exact: true }).first();
     if (!(await demoButton.isVisible())) {
       if (requireDemo) return result("demo-entry-missing");
 
@@ -97,7 +102,9 @@ export async function probeBrowser(browser, url, {
     // Scoring the bundled posting does not invoke generation or write account data.
     failure = "demo-match-failed";
     await match(guest.frame).click({ timeout: remaining() });
-    const scored = await waitForView(page, [["demo-ready", results]], remaining());
+    const scored = await waitForView(
+      page, [["demo-ready", results], ["demo-match-saved", savedResults]], remaining(),
+    );
     return result(scored.status ?? "demo-match-failed");
   } catch {
     // Browser errors can include redirects and cookies. Report only fixed labels.

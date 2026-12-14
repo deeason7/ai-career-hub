@@ -26,7 +26,7 @@ def _parse_failed(resume_body: dict) -> bool:
         return False
 
 
-def render_analysis(parsed: dict) -> None:
+def render_analysis(parsed: dict, *, show_json: bool = True) -> None:
     """Readable view of the LLM-parsed resume; the shape varies, so render defensively."""
     if parsed.get("parse_failed"):
         st.warning(
@@ -35,12 +35,24 @@ def render_analysis(parsed: dict) -> None:
             "Delete and re-upload to retry the parse."
         )
         return
+    contact = [
+        parsed[key]
+        for key in ("location", "email", "phone", "linkedin_url", "github_url")
+        if parsed.get(key)
+    ]
+    if contact:
+        st.text(" · ".join(str(value) for value in contact))
     if parsed.get("summary"):
         st.markdown(f"_{parsed['summary']}_")
-    skills = parsed.get("skills") or []
-    if skills:
-        st.markdown("**Skills**")
-        chip_row([str(s) for s in skills[:40]], tone="brand")
+    for label, key in (
+        ("Skills", "skills"),
+        ("Programming languages", "programming_languages"),
+        ("Frameworks", "frameworks"),
+        ("Tools", "tools"),
+    ):
+        if values := parsed.get(key):
+            st.markdown(f"**{label}**")
+            chip_row(values[:40], tone="brand")
     experience = [j for j in (parsed.get("experience") or []) if isinstance(j, dict)]
     if experience:
         st.markdown("**Experience**")
@@ -60,10 +72,29 @@ def render_analysis(parsed: dict) -> None:
             line = " · ".join(
                 str(v) for v in (e.get("degree"), e.get("institution"), e.get("year")) if v
             )
+            if line and e.get("gpa"):
+                line += f" · GPA {e['gpa']}"
             if line:
                 st.markdown(f"- {line}")
-    with st.expander("Raw parsed JSON"):
-        st.json(parsed)
+    if certifications := parsed.get("certifications"):
+        st.markdown("**Certifications**")
+        for certification in certifications:
+            st.text(certification)
+    if projects := parsed.get("projects"):
+        st.markdown("**Projects**")
+        for project in projects:
+            if not isinstance(project, dict):
+                continue
+            if project.get("name"):
+                st.text(project["name"])
+            if project.get("description"):
+                st.caption(project["description"])
+            if project.get("tech_stack"):
+                chip_row(project["tech_stack"])
+    if show_json:
+        with st.expander("Raw parsed JSON"):
+            metadata = {"mode", "reason", "fixture_id", "missing_fields", "review_fields"}
+            st.json({key: value for key, value in parsed.items() if key not in metadata})
 
 
 def page_resumes() -> None:

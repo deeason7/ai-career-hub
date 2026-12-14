@@ -62,13 +62,26 @@ test("the public path uses the sample match in an app iframe instead of the mode
   const requests = [];
   const fixture = fixtureBrowser({
     "/": '<iframe src="/app"></iframe>',
-    "/app": `${landing}<form action="/demo"><button>Request demo</button></form>`,
+    "/app": `${landing}<form class="st-key-landing-hero" action="/demo"><button>Request demo</button></form><form action="/footer"><button>Request demo</button></form>`,
     "/demo": '<pre>Maya Calder</pre><form action="/analyze"><button>Analyze résumé</button></form><form action="/match"><button>Run Job Match</button></form>',
     "/match": "<h2>Job Match Results</h2>",
   }, requests);
   const result = await probeBrowser(fixture, origin, { timeoutMs: 5_000, requireDemo: true });
   assert.equal(result.status, "demo-ready");
   assert.ok(requests.includes("/demo"));
+  assert.ok(!requests.includes("/footer"));
   assert.ok(requests.includes("/match"));
   assert.ok(!requests.includes("/analyze"));
+});
+
+test("saved results keep the demo usable but fail live verification", async () => {
+  const fixture = fixtureBrowser({
+    "/": `${landing}<form class="st-key-landing-hero" action="/demo"><button>Request demo</button></form>`,
+    "/demo": '<pre>Maya Calder</pre><button>Analyze résumé</button><form action="/match"><button>Run Job Match</button></form>',
+    "/match": "<h2>Saved Job Match Results</h2>",
+  });
+  assert.equal(
+    (await probeBrowser(fixture, origin, { timeoutMs: 5_000, requireDemo: true })).status,
+    "demo-match-saved",
+  );
 });

@@ -6,6 +6,8 @@ import pytest
 from redis.exceptions import ConnectionError
 
 from app.services import demo
+from app.services.demo_fixtures import BULLET_COUNT, FIXTURE_ID, JOBS, catalog, resume_text
+from app.services.llm_schemas import JobExtraction, ResumeExtraction
 
 
 @pytest.mark.asyncio
@@ -20,6 +22,7 @@ async def test_public_match_runs_real_scorer_with_distinct_sample_postings(clien
     platform = await client.post("/api/v1/demo/match", json={"job_id": "platform"})
     applied_ai = await client.post("/api/v1/demo/match", json={"job_id": "applied-ai"})
     assert platform.status_code == applied_ai.status_code == 200
+    assert platform.json()["fixture_id"] == applied_ai.json()["fixture_id"] == FIXTURE_ID
     assert "fastapi" in platform.json()["matched_keywords"]
     assert "qdrant" in applied_ai.json()["matched_keywords"]
     assert platform.json()["matched_keywords"] != applied_ai.json()["matched_keywords"]
@@ -50,18 +53,59 @@ async def test_demo_uses_saved_sample_without_budget(monkeypatch, failure):
 
     result = await demo.run_sample(live, lambda: {"text": "fallback"}, 1)
 
-    assert result == {"mode": "saved", "text": "fallback"}
+    reasons = {"busy": "busy", "quota": "daily_limit", "redis": "budget_unavailable"}
+    assert result == {"mode": "saved", "text": "fallback", "reason": reasons[failure]}
     live.assert_not_called()
     assert redis.eval.await_count == (1 if failure == "quota" else 0)
 
 
 def test_tailoring_orders_facts_without_rewriting_them(monkeypatch):
-    call_model = Mock(return_value=demo.BulletPriority(order=[4, 3, 2, 1, 0]))
+    order = list(reversed(range(BULLET_COUNT)))
+    call_model = Mock(return_value=demo.BulletPriority(order=order))
     monkeypatch.setattr(demo, "call_demo_structured", call_model)
-    result = demo.live_resume(demo.JOBS["platform"])["text"]
-    assert set(result.splitlines()) == set(demo.resume_text().splitlines())
+    tailored = demo.live_resume(JOBS["platform"])
+    result = tailored["text"]
+    assert sorted(result.splitlines()) == sorted(resume_text().splitlines())
     assert result.index("Added Docker builds") < result.index("Built an internal FastAPI")
+    assert all(item["company"] in resume_text() for item in tailored["priority_evidence"])
 
-    call_model.return_value = demo.BulletPriority(order=[0, 1, 2, 3, 9])
+    call_model.return_value = demo.BulletPriority(order=order[:-1] + [BULLET_COUNT])
     with pytest.raises(ValueError, match="invalid order"):
-        demo.live_resume(demo.JOBS["platform"])
+        demo.live_resume(JOBS["platform"])
+
+
+def test_fictional_fixture_populates_the_full_resume_and_posting_contract():
+    reference = catalog()
+    parsed = reference["reference_analysis"]
+    assert all(parsed[field] for field in ResumeExtraction.model_fields)
+    assert len(reference["resume"]) <= 4000
+    for job in reference["jobs"]:
+        assert all(job["reference_job"][field] for field in JobExtraction.model_fields)
+        assert "Required qualifications" in job["description"]
+        assert "Preferred qualifications" in job["description"]
+
+
+def test_live_analysis_reports_omissions_and_unsourced_metrics(monkeypatch):
+    from app.services.resume_parser import ParsedResume
+
+    monkeypatch.setattr(
+        demo,
+        "parse_resume",
+        Mock(
+            return_value=ParsedResume(
+                full_name="Maya Calder",
+                experience=[
+                    {
+                        "title": "Engineer",
+                        "company": "Cedar Transit Research",
+                        "description": "Processed 999 tickets.",
+                    }
+                ],
+            )
+        ),
+    )
+    output = demo.live_analysis()
+    assert output["phone"] is None and "phone" in output["missing_fields"]
+    assert "experience[0].duration" in output["missing_fields"]
+    assert "experience[0].title" in output["review_fields"]
+    assert "experience[0].description" in output["review_fields"]

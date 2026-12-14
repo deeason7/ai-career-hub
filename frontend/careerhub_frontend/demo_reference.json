@@ -1,0 +1,418 @@
+{
+  "catalog": {
+    "candidate": "Maya Calder",
+    "fixture_id": "da749f4ab863ca43",
+    "jobs": [
+      {
+        "company": "Northwind Labs",
+        "description": "Backend Engineer\nNorthwind Labs\nChicago, IL · Hybrid, two office days per week · Full time\nEarly career, 0–2 years; internships count\n\nAbout the team\nOur platform team builds the APIs retailers use to track fulfillment exceptions. You will join four engineers responsible for the services behind delivery updates, shipment investigations and internal support tools.\n\nWhat you'll do\n- Build and maintain REST APIs that expose shipment events and exception history.\n- Write and review PostgreSQL migrations and split slow requests into background jobs.\n- Add tests, document release steps and investigate failures alongside a senior engineer.\n\nRequired qualifications\n- Python and FastAPI for API development\n- SQL and PostgreSQL for relational data and migrations\n- Docker and CI/CD for repeatable builds\n- Automated testing for service and database behavior\n\nPreferred qualifications\n- Experience operating production Redis queues\n- Deploying and troubleshooting services on AWS",
+        "details": {
+          "company": "Northwind Labs",
+          "employment_type": "Full time",
+          "experience_level": "Early career, 0–2 years; internships count",
+          "location": "Chicago, IL",
+          "preferred_skills": [
+            "Experience operating production Redis queues",
+            "Deploying and troubleshooting services on AWS"
+          ],
+          "required_skills": [
+            "Python and FastAPI for API development",
+            "SQL and PostgreSQL for relational data and migrations",
+            "Docker and CI/CD for repeatable builds",
+            "Automated testing for service and database behavior"
+          ],
+          "responsibilities": [
+            "Build and maintain REST APIs that expose shipment events and exception history.",
+            "Write and review PostgreSQL migrations and split slow requests into background jobs.",
+            "Add tests, document release steps and investigate failures alongside a senior engineer."
+          ],
+          "team": "Our platform team builds the APIs retailers use to track fulfillment exceptions. You will join four engineers responsible for the services behind delivery updates, shipment investigations and internal support tools.",
+          "title": "Backend Engineer",
+          "work_model": "Hybrid, two office days per week"
+        },
+        "id": "platform",
+        "label": "Backend Engineer · Northwind Labs",
+        "reference_job": {
+          "company": "Northwind Labs",
+          "description_summary": "Our platform team builds the APIs retailers use to track fulfillment exceptions. You will join four engineers responsible for the services behind delivery updates, shipment investigations and internal support tools.",
+          "experience_level": "Early career, 0–2 years; internships count",
+          "preferred_skills": [
+            "Experience operating production Redis queues",
+            "Deploying and troubleshooting services on AWS"
+          ],
+          "required_skills": [
+            "Python and FastAPI for API development",
+            "SQL and PostgreSQL for relational data and migrations",
+            "Docker and CI/CD for repeatable builds",
+            "Automated testing for service and database behavior"
+          ],
+          "title": "Backend Engineer"
+        },
+        "title": "Backend Engineer"
+      },
+      {
+        "company": "Harbor Signal",
+        "description": "Applied AI Engineer\nHarbor Signal\nUnited States · Remote · Full time\nEarly career, 0–2 years; internships or project work count\n\nAbout the team\nWe build a document study assistant for customer support teams. You will help reviewers find the right policy excerpt, inspect citations and report cases where search results or generated answers go wrong.\n\nWhat you'll do\n- Maintain Python document ingestion and retrieval pipelines.\n- Record retrieval and citation failures and expand a labeled evaluation dataset.\n- Validate structured model outputs and troubleshoot pipeline regressions.\n\nRequired qualifications\n- Python for data pipelines and service integration\n- Qdrant or another vector store for retrieval-augmented generation (RAG)\n- Pydantic for structured model outputs\n- Automated testing and evaluation of incorrect or unsupported results\n\nPreferred qualifications\n- n8n for workflow automation\n- Terraform for repeatable infrastructure\n- Model observability and monitoring in production",
+        "details": {
+          "company": "Harbor Signal",
+          "employment_type": "Full time",
+          "experience_level": "Early career, 0–2 years; internships or project work count",
+          "location": "United States",
+          "preferred_skills": [
+            "n8n for workflow automation",
+            "Terraform for repeatable infrastructure",
+            "Model observability and monitoring in production"
+          ],
+          "required_skills": [
+            "Python for data pipelines and service integration",
+            "Qdrant or another vector store for retrieval-augmented generation (RAG)",
+            "Pydantic for structured model outputs",
+            "Automated testing and evaluation of incorrect or unsupported results"
+          ],
+          "responsibilities": [
+            "Maintain Python document ingestion and retrieval pipelines.",
+            "Record retrieval and citation failures and expand a labeled evaluation dataset.",
+            "Validate structured model outputs and troubleshoot pipeline regressions."
+          ],
+          "team": "We build a document study assistant for customer support teams. You will help reviewers find the right policy excerpt, inspect citations and report cases where search results or generated answers go wrong.",
+          "title": "Applied AI Engineer",
+          "work_model": "Remote"
+        },
+        "id": "applied-ai",
+        "label": "Applied AI Engineer · Harbor Signal",
+        "reference_job": {
+          "company": "Harbor Signal",
+          "description_summary": "We build a document study assistant for customer support teams. You will help reviewers find the right policy excerpt, inspect citations and report cases where search results or generated answers go wrong.",
+          "experience_level": "Early career, 0–2 years; internships or project work count",
+          "preferred_skills": [
+            "n8n for workflow automation",
+            "Terraform for repeatable infrastructure",
+            "Model observability and monitoring in production"
+          ],
+          "required_skills": [
+            "Python for data pipelines and service integration",
+            "Qdrant or another vector store for retrieval-augmented generation (RAG)",
+            "Pydantic for structured model outputs",
+            "Automated testing and evaluation of incorrect or unsupported results"
+          ],
+          "title": "Applied AI Engineer"
+        },
+        "title": "Applied AI Engineer"
+      }
+    ],
+    "reference_analysis": {
+      "certifications": [
+        "Certificate in Data Engineering Foundations — Aster College, 2025"
+      ],
+      "education": [
+        {
+          "degree": "B.S. Information Science",
+          "gpa": "3.7/4.0",
+          "institution": "Aster College",
+          "year": "2025"
+        }
+      ],
+      "email": "maya.calder@example.com",
+      "experience": [
+        {
+          "company": "Cedar Transit Research",
+          "description": "Combined two n8n review workflows into one pipeline for 180 weekly support tickets. Added Python validation checks and measured a 16% drop in model requests on a test set. Wrote pytest regression tests for ticket routing and documented the support handoff. Used SQL to audit duplicate records and reported weekly data quality trends.",
+          "duration": "January 2025 – August 2025",
+          "title": "Data Engineering Intern"
+        },
+        {
+          "company": "Juniper Atlas Studio",
+          "description": "Built an internal FastAPI service that tracks review jobs in PostgreSQL. Defined request and response schemas with Pydantic and added API integration tests. Added Docker builds and GitHub Actions checks for API and database changes. Documented local setup and rehearsed database migration rollbacks with the team.",
+          "duration": "May 2024 – August 2024",
+          "title": "Software Engineering Intern"
+        }
+      ],
+      "frameworks": [
+        "FastAPI",
+        "Pydantic",
+        "pytest"
+      ],
+      "full_name": "Maya Calder",
+      "github_url": "https://github.example/maya-calder",
+      "linkedin_url": "https://linkedin.example/in/maya-calder",
+      "location": "Chicago, IL",
+      "parse_failed": false,
+      "phone": "+1 312-555-0148",
+      "programming_languages": [
+        "Python",
+        "SQL"
+      ],
+      "projects": [
+        {
+          "description": "Built a document assistant that retrieves evidence from Qdrant, validates structured model outputs and checks citations against source passages.",
+          "name": "Trailnote",
+          "tech_stack": [
+            "Python",
+            "FastAPI",
+            "Pydantic",
+            "Qdrant",
+            "pytest"
+          ]
+        }
+      ],
+      "skills": [
+        "API development",
+        "Data validation",
+        "Automated testing",
+        "CI/CD",
+        "Retrieval-augmented generation (RAG)"
+      ],
+      "summary": "Early-career engineer who builds Python services and tests applied AI workflows. Internship experience spans API development, data quality and reliable deployments.",
+      "tools": [
+        "PostgreSQL",
+        "Docker",
+        "GitHub Actions",
+        "Qdrant",
+        "n8n"
+      ]
+    },
+    "resume": "Maya Calder\nEmail: maya.calder@example.com\nPhone: +1 312-555-0148\nLocation: Chicago, IL\nLinkedIn: https://linkedin.example/in/maya-calder\nGitHub: https://github.example/maya-calder\n\nSUMMARY\nEarly-career engineer who builds Python services and tests applied AI workflows. Internship experience spans API development, data quality and reliable deployments.\n\nSKILLS\nAPI development, Data validation, Automated testing, CI/CD, Retrieval-augmented generation (RAG)\nLanguages: Python, SQL\nFrameworks: FastAPI, Pydantic, pytest\nTools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n\n\nEXPERIENCE\nData Engineering Intern — Cedar Transit Research (January 2025 – August 2025)\n- Combined two n8n review workflows into one pipeline for 180 weekly support tickets.\n- Added Python validation checks and measured a 16% drop in model requests on a test set.\n- Wrote pytest regression tests for ticket routing and documented the support handoff.\n- Used SQL to audit duplicate records and reported weekly data quality trends.\n\nSoftware Engineering Intern — Juniper Atlas Studio (May 2024 – August 2024)\n- Built an internal FastAPI service that tracks review jobs in PostgreSQL.\n- Defined request and response schemas with Pydantic and added API integration tests.\n- Added Docker builds and GitHub Actions checks for API and database changes.\n- Documented local setup and rehearsed database migration rollbacks with the team.\n\nPROJECTS\nTrailnote\nBuilt a document assistant that retrieves evidence from Qdrant, validates structured model outputs and checks citations against source passages.\nTech stack: Python, FastAPI, Pydantic, Qdrant, pytest\n\nEDUCATION\nB.S. Information Science — Aster College, 2025 (GPA 3.7/4.0)\n\nCERTIFICATIONS\nCertificate in Data Engineering Foundations — Aster College, 2025"
+  },
+  "saved_letters": {
+    "applied-ai": {
+      "text": "Dear Harbor Signal hiring team,\n\nI'm applying for the Applied AI Engineer role. At Juniper Atlas Studio, I built an internal FastAPI service that tracked review jobs in PostgreSQL. I also added Docker builds and GitHub Actions checks for changes to the API and database.\n\nAt Cedar Transit Research, I combined two ticket review workflows into one n8n pipeline. My Trailnote project gave me practice retrieving documents from Qdrant and validating structured model outputs. I'd like to bring that experience to Harbor Signal.\n\nSincerely,\nMaya Calder"
+    },
+    "platform": {
+      "text": "Dear Northwind Labs hiring team,\n\nI'm applying for the Backend Engineer role. At Juniper Atlas Studio, I built an internal FastAPI service that tracked review jobs in PostgreSQL. I also added Docker builds and GitHub Actions checks for changes to the API and database.\n\nAt Cedar Transit Research, I combined two ticket review workflows into one n8n pipeline. My Trailnote project gave me practice retrieving documents from Qdrant and validating structured model outputs. I'd like to bring that experience to Northwind Labs.\n\nSincerely,\nMaya Calder"
+    }
+  },
+  "saved_resumes": {
+    "applied-ai": {
+      "job_title": "Applied AI Engineer",
+      "text": "Maya Calder\nEmail: maya.calder@example.com\nPhone: +1 312-555-0148\nLocation: Chicago, IL\nLinkedIn: https://linkedin.example/in/maya-calder\nGitHub: https://github.example/maya-calder\n\nSUMMARY\nEarly-career engineer who builds Python services and tests applied AI workflows. Internship experience spans API development, data quality and reliable deployments.\n\nSKILLS\nAPI development, Data validation, Automated testing, CI/CD, Retrieval-augmented generation (RAG)\nLanguages: Python, SQL\nFrameworks: FastAPI, Pydantic, pytest\nTools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n\n\nEXPERIENCE\nData Engineering Intern — Cedar Transit Research (January 2025 – August 2025)\n- Combined two n8n review workflows into one pipeline for 180 weekly support tickets.\n- Added Python validation checks and measured a 16% drop in model requests on a test set.\n- Wrote pytest regression tests for ticket routing and documented the support handoff.\n- Used SQL to audit duplicate records and reported weekly data quality trends.\n\nSoftware Engineering Intern — Juniper Atlas Studio (May 2024 – August 2024)\n- Built an internal FastAPI service that tracks review jobs in PostgreSQL.\n- Defined request and response schemas with Pydantic and added API integration tests.\n- Added Docker builds and GitHub Actions checks for API and database changes.\n- Documented local setup and rehearsed database migration rollbacks with the team.\n\nPROJECTS\nTrailnote\nBuilt a document assistant that retrieves evidence from Qdrant, validates structured model outputs and checks citations against source passages.\nTech stack: Python, FastAPI, Pydantic, Qdrant, pytest\n\nEDUCATION\nB.S. Information Science — Aster College, 2025 (GPA 3.7/4.0)\n\nCERTIFICATIONS\nCertificate in Data Engineering Foundations — Aster College, 2025"
+    },
+    "platform": {
+      "job_title": "Backend Engineer",
+      "text": "Maya Calder\nEmail: maya.calder@example.com\nPhone: +1 312-555-0148\nLocation: Chicago, IL\nLinkedIn: https://linkedin.example/in/maya-calder\nGitHub: https://github.example/maya-calder\n\nSUMMARY\nEarly-career engineer who builds Python services and tests applied AI workflows. Internship experience spans API development, data quality and reliable deployments.\n\nSKILLS\nAPI development, Data validation, Automated testing, CI/CD, Retrieval-augmented generation (RAG)\nLanguages: Python, SQL\nFrameworks: FastAPI, Pydantic, pytest\nTools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n\n\nEXPERIENCE\nData Engineering Intern — Cedar Transit Research (January 2025 – August 2025)\n- Combined two n8n review workflows into one pipeline for 180 weekly support tickets.\n- Added Python validation checks and measured a 16% drop in model requests on a test set.\n- Wrote pytest regression tests for ticket routing and documented the support handoff.\n- Used SQL to audit duplicate records and reported weekly data quality trends.\n\nSoftware Engineering Intern — Juniper Atlas Studio (May 2024 – August 2024)\n- Built an internal FastAPI service that tracks review jobs in PostgreSQL.\n- Defined request and response schemas with Pydantic and added API integration tests.\n- Added Docker builds and GitHub Actions checks for API and database changes.\n- Documented local setup and rehearsed database migration rollbacks with the team.\n\nPROJECTS\nTrailnote\nBuilt a document assistant that retrieves evidence from Qdrant, validates structured model outputs and checks citations against source passages.\nTech stack: Python, FastAPI, Pydantic, Qdrant, pytest\n\nEDUCATION\nB.S. Information Science — Aster College, 2025 (GPA 3.7/4.0)\n\nCERTIFICATIONS\nCertificate in Data Engineering Foundations — Aster College, 2025"
+    }
+  },
+  "saved_scores": {
+    "applied-ai": {
+      "breakdown": {
+        "keyword_score": 86.7,
+        "keyword_weight": 0.8,
+        "matched_count": 7,
+        "missing_count": 2,
+        "model": "all-MiniLM-L6-v2",
+        "semantic_score": 0.0,
+        "semantic_weight": 0.0,
+        "structure_score": 100.0,
+        "structure_weight": 0.2
+      },
+      "keyword_score": 86.7,
+      "matched_keywords": [
+        "python",
+        "rag",
+        "qdrant",
+        "pydantic",
+        "automated testing",
+        "n8n",
+        "ai"
+      ],
+      "missing_keywords": [
+        "terraform",
+        "observability"
+      ],
+      "qualification_evidence": [
+        {
+          "job_excerpt": "- Python for data pipelines and service integration",
+          "requirement": "required",
+          "resume_excerpt": "Early-career engineer who builds Python services and tests applied AI workflows.",
+          "status": "matched",
+          "term": "python"
+        },
+        {
+          "job_excerpt": "- Qdrant or another vector store for retrieval-augmented generation (RAG)",
+          "requirement": "required",
+          "resume_excerpt": "API development, Data validation, Automated testing, CI/CD, Retrieval-augmented generation (RAG)",
+          "status": "matched",
+          "term": "rag"
+        },
+        {
+          "job_excerpt": "- Qdrant or another vector store for retrieval-augmented generation (RAG)",
+          "requirement": "required",
+          "resume_excerpt": "Tools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n",
+          "status": "matched",
+          "term": "qdrant"
+        },
+        {
+          "job_excerpt": "- Pydantic for structured model outputs",
+          "requirement": "required",
+          "resume_excerpt": "Frameworks: FastAPI, Pydantic, pytest",
+          "status": "matched",
+          "term": "pydantic"
+        },
+        {
+          "job_excerpt": "- Automated testing and evaluation of incorrect or unsupported results",
+          "requirement": "required",
+          "resume_excerpt": "API development, Data validation, Automated testing, CI/CD, Retrieval-augmented generation (RAG)",
+          "status": "matched",
+          "term": "automated testing"
+        },
+        {
+          "job_excerpt": "- n8n for workflow automation",
+          "requirement": "preferred",
+          "resume_excerpt": "Tools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n",
+          "status": "matched",
+          "term": "n8n"
+        },
+        {
+          "job_excerpt": "- Terraform for repeatable infrastructure",
+          "requirement": "preferred",
+          "resume_excerpt": null,
+          "status": "missing",
+          "term": "terraform"
+        },
+        {
+          "job_excerpt": "- Model observability and monitoring in production",
+          "requirement": "preferred",
+          "resume_excerpt": null,
+          "status": "missing",
+          "term": "observability"
+        },
+        {
+          "job_excerpt": "Applied AI Engineer",
+          "requirement": "mentioned",
+          "resume_excerpt": "Early-career engineer who builds Python services and tests applied AI workflows.",
+          "status": "matched",
+          "term": "ai"
+        }
+      ],
+      "recommendations": [
+        "Check your evidence for these qualifications before editing the résumé: terraform, observability"
+      ],
+      "score": 89.4,
+      "section_scores": {},
+      "section_status": {
+        "certifications": "unavailable",
+        "education": "unavailable",
+        "experience": "unavailable",
+        "projects": "unavailable",
+        "skills": "unavailable",
+        "summary": "unavailable"
+      },
+      "semantic_score": 0.0,
+      "structure_score": 100.0
+    },
+    "platform": {
+      "breakdown": {
+        "keyword_score": 70.6,
+        "keyword_weight": 0.8,
+        "matched_count": 6,
+        "missing_count": 4,
+        "model": "all-MiniLM-L6-v2",
+        "semantic_score": 0.0,
+        "semantic_weight": 0.0,
+        "structure_score": 100.0,
+        "structure_weight": 0.2
+      },
+      "keyword_score": 70.6,
+      "matched_keywords": [
+        "python",
+        "fastapi",
+        "sql",
+        "docker",
+        "ci/cd",
+        "postgresql"
+      ],
+      "missing_keywords": [
+        "aws",
+        "redis",
+        "deploying",
+        "rest api"
+      ],
+      "qualification_evidence": [
+        {
+          "job_excerpt": "- Python and FastAPI for API development",
+          "requirement": "required",
+          "resume_excerpt": "Early-career engineer who builds Python services and tests applied AI workflows.",
+          "status": "matched",
+          "term": "python"
+        },
+        {
+          "job_excerpt": "- Python and FastAPI for API development",
+          "requirement": "required",
+          "resume_excerpt": "Frameworks: FastAPI, Pydantic, pytest",
+          "status": "matched",
+          "term": "fastapi"
+        },
+        {
+          "job_excerpt": "- SQL and PostgreSQL for relational data and migrations",
+          "requirement": "required",
+          "resume_excerpt": "Languages: Python, SQL",
+          "status": "matched",
+          "term": "sql"
+        },
+        {
+          "job_excerpt": "- Docker and CI/CD for repeatable builds",
+          "requirement": "required",
+          "resume_excerpt": "Tools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n",
+          "status": "matched",
+          "term": "docker"
+        },
+        {
+          "job_excerpt": "- Docker and CI/CD for repeatable builds",
+          "requirement": "required",
+          "resume_excerpt": "API development, Data validation, Automated testing, CI/CD, Retrieval-augmented generation (RAG)",
+          "status": "matched",
+          "term": "ci/cd"
+        },
+        {
+          "job_excerpt": "- SQL and PostgreSQL for relational data and migrations",
+          "requirement": "required",
+          "resume_excerpt": "Tools: PostgreSQL, Docker, GitHub Actions, Qdrant, n8n",
+          "status": "matched",
+          "term": "postgresql"
+        },
+        {
+          "job_excerpt": "- Deploying and troubleshooting services on AWS",
+          "requirement": "preferred",
+          "resume_excerpt": null,
+          "status": "missing",
+          "term": "aws"
+        },
+        {
+          "job_excerpt": "- Experience operating production Redis queues",
+          "requirement": "preferred",
+          "resume_excerpt": null,
+          "status": "missing",
+          "term": "redis"
+        },
+        {
+          "job_excerpt": "- Deploying and troubleshooting services on AWS",
+          "requirement": "preferred",
+          "resume_excerpt": null,
+          "status": "missing",
+          "term": "deploying"
+        },
+        {
+          "job_excerpt": "- Build and maintain REST APIs that expose shipment events and exception history.",
+          "requirement": "mentioned",
+          "resume_excerpt": null,
+          "status": "missing",
+          "term": "rest api"
+        }
+      ],
+      "recommendations": [
+        "Check your evidence for these qualifications before editing the résumé: aws, redis, deploying, rest api"
+      ],
+      "score": 76.5,
+      "section_scores": {},
+      "section_status": {
+        "certifications": "unavailable",
+        "education": "unavailable",
+        "experience": "unavailable",
+        "projects": "unavailable",
+        "skills": "unavailable",
+        "summary": "unavailable"
+      },
+      "semantic_score": 0.0,
+      "structure_score": 100.0
+    }
+  }
+}

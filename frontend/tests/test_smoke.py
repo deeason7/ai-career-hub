@@ -311,12 +311,22 @@ class TestModuleImports:
         assert st.session_state["shared_jd"] == "fresh jd"
         assert "jd_input_job_match" not in st.session_state
 
-    def test_showcase_covers_every_feature(self):
+    def test_showcase_covers_every_feature(self, monkeypatch):
         # The landing story names each core surface of the product.
-        from careerhub_frontend.showcase import _page_html
+        from careerhub_frontend import showcase
 
-        page = _page_html().lower()
-        for needle in ("resume", "ats", "cover letter", "skill gap", "quick apply", "tracker"):
+        rendered = []
+        monkeypatch.setattr(showcase.st, "html", rendered.append)
+        showcase.render()
+        page = rendered[0].lower()
+        for needle in (
+            "résumé",
+            "job match",
+            "cover letter",
+            "skill gap",
+            "quick apply",
+            "tracker",
+        ):
             assert needle in page
 
     def test_tour_prompt_once_per_session(self, monkeypatch):
