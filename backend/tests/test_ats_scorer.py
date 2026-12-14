@@ -3,7 +3,6 @@
 from app.core.utils import sanitize_text
 from app.services.ats_scorer import (
     ATSResult,
-    _is_keyword,
     _score_keywords,
     _strip_boilerplate,
     calculate_ats_score,
@@ -189,7 +188,8 @@ def test_ats_keeps_unpunctuated_requirements_before_boilerplate():
 def test_keyword_coverage_cannot_be_perfect_with_missing_skills():
     posting = "Python FastAPI PostgreSQL Kubernetes Airflow Rust"
     score, matched, missing = _score_keywords("Python FastAPI PostgreSQL Kubernetes", posting)
-    assert "fastapi postgresql" in matched
+    assert {"fastapi", "postgresql"} <= set(matched)
+    assert "fastapi postgresql" not in matched
     assert missing == ["airflow", "rust"]
     assert score < 100
     assert _score_keywords(posting, posting)[0] == 100
@@ -228,10 +228,41 @@ def test_boilerplate_does_not_move_the_score():
     assert padded.score == plain.score
 
 
-def test_short_tech_shorthands_are_keywords():
-    assert _is_keyword("ai") is True
-    assert _is_keyword("ml") is True
-    assert _is_keyword("ci") is True
-    # Deliberately not whitelisted: lowercase "go"/"r" are ambiguous junk.
-    assert _is_keyword("go") is False
-    assert _is_keyword("xy") is False
+def test_actual_requirements_exclude_boilerplate_and_phrase_fragments():
+    posting = """Data analyst · Austin
+Required qualifications:
+- Python and object-oriented programming
+- Hadoop and CI/CD
+- ATLANTIS
+Preferred qualifications:
+- CAMS certification and AML analysis
+Application instructions:
+Access account, apply online, and submit accurate information.
+"""
+    resume = "Built Python tools with OOP and continuous integration and continuous delivery."
+    score = calculate_ats_score(resume, posting, include_semantic=False)
+    by_term = {row["term"]: row for row in score.qualification_evidence}
+    assert {
+        "python",
+        "object-oriented programming",
+        "ci/cd",
+        "hadoop",
+        "atlantis",
+        "cams",
+        "aml",
+    } <= set(by_term)
+    assert not {"austin", "access", "account", "accurate", "oriented", "object oriented"} & set(
+        by_term
+    )
+    assert by_term["object-oriented programming"]["resume_excerpt"] == resume
+    assert by_term["hadoop"]["requirement"] == "required"
+    assert by_term["cams"]["requirement"] == "preferred"
+    assert score.section_status["summary"] == "missing"
+
+
+def test_skill_phrases_do_not_bridge_resume_lines():
+    _, matched, missing = _score_keywords(
+        "Machine\nLearning with Python", "Machine learning and Python"
+    )
+    assert "machine learning" in missing
+    assert "python" in matched

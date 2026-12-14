@@ -2,11 +2,22 @@
 
 [Documentation](README.md) / Status · [Try the sample journey](DEMO.md)
 
-The public demo uses Streamlit. The December 13 deployment verified the API
-serving the backend tree from `c5ade8a` with version **4.4.3**. Streamlit
-passed its independent runtime check.
+The public app uses Streamlit and runs **v4.5.0**. A fresh browser can open
+**Request demo** and complete Job Match with fictional data.
+[Release](https://github.com/deeason7/ai-career-hub/releases/tag/v4.5.0)
 
 ## Current checkpoint
+
+PR #237 merged into `main` on December 14, 2026 at 01:06 UTC. The deployment
+verified backend tree `8379df0c268a1f01f0820b18e78e178a176544cf`, the current
+database schema, Redis, Qdrant and MiniLM. At 01:14 UTC, the public Chromium
+check opened the guest demo and completed Job Match on its first visit. The
+signed-in journey passed in disposable browser CI with fixed model replies.
+The live model smoke and longer public availability measurement remain open.
+[Production Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49189415009) ·
+[Public browser check](https://github.com/deeason7/ai-career-hub/actions/runs/49189415009/job/151323755351)
+
+## Earlier checkpoints
 
 PR #232 merged into `main` on December 13, 2026. At 04:20 UTC, the
 Hugging Face API served the expected backend tree
@@ -38,15 +49,14 @@ The [21:53 UTC monitor](https://github.com/deeason7/ai-career-hub/actions/runs/4
 passed API and datastore readiness and failed the Streamlit runtime check.
 
 The December 13 merge retained the existing version markers. The Release
-workflow found the existing `v4.4.3` tag. The source revision distinguishes
-the current deployment from the August release. Version numbering and
-changelog finalization remain follow-up work.
+workflow found the existing `v4.4.3` tag. The December 14 v4.5.0 release adds
+its own changelog entry and version markers.
 [Release run](https://github.com/deeason7/ai-career-hub/actions/runs/49065309408)
 
 | Surface | Current evidence | What a visitor can use |
 |---|---|---|
-| [Streamlit](https://deeason-career.streamlit.app) | Runtime passed after the December 13 deployment | Public application workspace. Use its wake control if prompted. |
-| Hugging Face API | December 13 checks verified the backend tree and healthy dependencies | Backend health and application services |
+| [Streamlit](https://deeason-career.streamlit.app) | Public runtime and guest browser passed after the v4.5.0 deployment | Guest demo and signed-in workspace. Use the wake control if prompted. |
+| Hugging Face API | December 14 checks verified the v4.5.0 backend tree and dependencies | Backend health and application services |
 | Protected Vercel preview | Work is paused. Anonymous root requests redirect to Vercel sign-in. | Readiness diagnostics |
 | Public Vercel alias | December 4 root GET still returned HTML titled `expo-app` | Old build, not the advertised Career Hub demo |
 

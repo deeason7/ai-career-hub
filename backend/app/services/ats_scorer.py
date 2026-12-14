@@ -4,7 +4,7 @@ import logging
 import math
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -84,285 +84,13 @@ PRIORITY_KEYWORDS = {
 }
 
 SECTION_PATTERNS = {
-    "experience": r"\b(experience|employment|work history|career)\b",
-    "education": r"\b(education|degree|university|bachelor|master|phd)\b",
-    "skills": r"\b(skills|technologies|tech stack|competencies)\b",
-    "projects": r"\b(projects|portfolio|open.?source)\b",
-    "summary": r"\b(summary|objective|profile|about me)\b",
-    "certifications": r"\b(certifications?|licenses?|credentials)\b",
+    "experience": r"(?:(?:professional|work|relevant) )?experience|employment(?: history)?|work history",
+    "education": r"education(?: and training)?|academic background|degrees",
+    "skills": r"(?:technical )?skills(?: and tools)?|technologies|tech stack|competencies",
+    "projects": r"(?:(?:selected|personal|academic) )?projects|portfolio|open.source contributions",
+    "summary": r"(?:professional )?(?:summary|objective|profile)|about me",
+    "certifications": r"certifications?|licen[cs]es?|credentials|certifications and licenses",
 }
-
-STOP_WORDS = {
-    "the",
-    "a",
-    "an",
-    "and",
-    "or",
-    "but",
-    "in",
-    "on",
-    "at",
-    "to",
-    "for",
-    "of",
-    "with",
-    "by",
-    "from",
-    "is",
-    "are",
-    "was",
-    "were",
-    "be",
-    "been",
-    "have",
-    "has",
-    "had",
-    "do",
-    "does",
-    "did",
-    "will",
-    "would",
-    "could",
-    "should",
-    "may",
-    "might",
-    "must",
-    "shall",
-    "can",
-    "need",
-    "not",
-    "that",
-    "this",
-    "these",
-    "those",
-    "we",
-    "you",
-    "they",
-    "our",
-    "your",
-    "their",
-    "its",
-    "who",
-    "what",
-    "when",
-    "where",
-    "how",
-    "which",
-    # extended: common English + generic JD/resume filler (never surfaced as "skills")
-    "about",
-    "across",
-    "after",
-    "again",
-    "against",
-    "all",
-    "almost",
-    "along",
-    "already",
-    "also",
-    "although",
-    "always",
-    "am",
-    "among",
-    "amount",
-    "another",
-    "any",
-    "anyone",
-    "anything",
-    "around",
-    "as",
-    "available",
-    "back",
-    "because",
-    "before",
-    "being",
-    "below",
-    "best",
-    "better",
-    "between",
-    "beyond",
-    "both",
-    "build",
-    "building",
-    "candidate",
-    "candidates",
-    "come",
-    "company",
-    "day",
-    "days",
-    "during",
-    "each",
-    "else",
-    "ensure",
-    "etc",
-    "even",
-    "ever",
-    "every",
-    "experience",
-    "few",
-    "first",
-    "good",
-    "great",
-    "help",
-    "here",
-    "high",
-    "if",
-    "into",
-    "job",
-    "join",
-    "just",
-    "learn",
-    "level",
-    "like",
-    "look",
-    "looking",
-    "make",
-    "many",
-    "market",
-    "me",
-    "more",
-    "most",
-    "move",
-    "much",
-    "my",
-    "new",
-    "next",
-    "off",
-    "once",
-    "one",
-    "only",
-    "onto",
-    "opportunity",
-    "other",
-    "out",
-    "over",
-    "own",
-    "part",
-    "people",
-    "per",
-    "plus",
-    "problem",
-    "problems",
-    "product",
-    "products",
-    "provide",
-    "role",
-    "roles",
-    "same",
-    "since",
-    "so",
-    "some",
-    "strong",
-    "such",
-    "team",
-    "teams",
-    "than",
-    "then",
-    "there",
-    "through",
-    "time",
-    "too",
-    "type",
-    "under",
-    "until",
-    "up",
-    "us",
-    "use",
-    "used",
-    "using",
-    "very",
-    "want",
-    "well",
-    "within",
-    "without",
-    "work",
-    "working",
-    "world",
-    "year",
-    "years",
-    "yes",
-    # JD-process filler (postings, not skills)
-    "ago",
-    "apply",
-    "applicant",
-    "applicants",
-    "hiring",
-    "hire",
-    "now",
-    "please",
-    "salary",
-    "seeking",
-    "wanted",
-    "responsibilities",
-    "requirements",
-    "qualifications",
-    "preferred",
-    "required",
-    "including",
-    # EEO / benefits / corporate boilerplate — legal and perks language, not skills.
-    # Deliberately absent: "vision", "identity", "origin", "learning" — they carry
-    # real tech bigrams (computer vision, identity management, machine learning).
-    "accommodation",
-    "accommodations",
-    "age",
-    "alongside",
-    "america",
-    "american",
-    "applicable",
-    "benefits",
-    "bonus",
-    "citizenship",
-    "compensation",
-    "dental",
-    "disabilities",
-    "disability",
-    "discrimination",
-    "eeo",
-    "employer",
-    "employers",
-    "employment",
-    "equity",
-    "ethnicity",
-    "gender",
-    "group",
-    "groups",
-    "holidays",
-    "insurance",
-    "marital",
-    "orientation",
-    "perks",
-    "pto",
-    "qualified",
-    "race",
-    "reasonable",
-    "regard",
-    "regardless",
-    "reimbursement",
-    "religion",
-    "religious",
-    "sex",
-    "sponsorship",
-    "status",
-    "tuition",
-    "vacation",
-    "veteran",
-    "veterans",
-    "visa",
-    "wellness",
-    # URL/email fragments and company-suffix junk the tokenizer produces
-    "com",
-    "corp",
-    "http",
-    "https",
-    "inc",
-    "llc",
-    "ltd",
-    "www",
-}
-
-# Short tokens that are real skills — the len>=3 keyword floor would drop them.
-# "go" and "r" stay out on purpose: lowercased text can't tell Go from the verb
-# or R from "r&d", and a false skill is worse noise than a missed one.
-TECH_SHORTHANDS = {"ai", "ml", "ci", "cd", "qa", "ui", "ux", "js", "ts"}
 
 # Segment-level markers for JD boilerplate (EEO statements, benefits lists).
 # Matched as lowercase substrings; a hit drops the whole sentence/line before
@@ -396,7 +124,94 @@ _BOILERPLATE_MARKERS = (
     "competitive compensation",
     "comprehensive benefits",
     "benefits package",
+    "access account",
+    "apply online",
+    "submit your application",
+    "submit accurate information",
 )
+
+_QUALIFICATIONS = PRIORITY_KEYWORDS | {
+    term.strip()
+    for term in (
+        "postgresql, redis, sqlite, mysql, oracle database, spring boot, hibernate, maven, jee, java, "
+        "javascript, next.js, node.js, vue, angular, css, html, accessibility, wcag, tailwind, jest, "
+        "playwright, visual regression, design system, end-to-end testing, rest api, graphql, ci/cd, "
+        "microservices, sqlalchemy, alembic, pytest, git, github actions, c++, c#, .net, ruby, rails, "
+        "rust, bash, linux, terraform, ansible, prometheus, grafana, mongodb, snowflake, bigquery, "
+        "redshift, tableau, looker, power bi, dimensional data modeling, data modeling, data analysis, "
+        "data visualization, data quality, data governance, data lineage, excel, pivot tables, etl, "
+        "elt, api design, database migrations, unit testing, test automation, distributed systems, "
+        "caching, incident response, observability, on-call rotation, qdrant, vector search, n8n, "
+        "hugging face, transformers, embeddings, retrieval evaluation, structured outputs, pydantic, "
+        "prompt engineering, classification, model evaluation, drift monitoring, quantization, "
+        "financial reporting, risk assessment, fraud detection, aml, cams, kyc, gaap, cpa, cfa, "
+        "object-oriented programming, communication skills, project management, technical writing, "
+        "computer science, information science, software engineering, bachelor's degree, master's degree, "
+        "forklift, forklift certification, pallet jack, inventory management"
+    ).split(",")
+}
+_QUALIFICATION_ALIASES = {
+    "ai/ml": "ai/ml",
+    "ai / ml": "ai/ml",
+    "artificial intelligence and machine learning": "ai/ml",
+    "artificial intelligence": "ai",
+    "ml": "machine learning",
+    "natural language processing": "nlp",
+    "retrieval augmented generation": "rag",
+    "retrieval-augmented generation": "rag",
+    "large language models": "llm",
+    "llms": "llm",
+    "postgres": "postgresql",
+    "rest apis": "rest api",
+    "restful apis": "rest api",
+    "continuous integration and continuous delivery": "ci/cd",
+    "ci cd": "ci/cd",
+    "ci / cd": "ci/cd",
+    "object oriented programming": "object-oriented programming",
+    "oop": "object-oriented programming",
+    "nextjs": "next.js",
+    "nodejs": "node.js",
+    "anti money laundering": "aml",
+    "anti-money laundering": "aml",
+}
+_TERM_LOOKUP = {**dict.fromkeys(_QUALIFICATIONS), **_QUALIFICATION_ALIASES}
+_TERM_PATTERN = re.compile(
+    r"(?<![\w])(?:"
+    + "|".join(re.escape(term) for term in sorted(_TERM_LOOKUP, key=lambda key: (-len(key), key)))
+    + r")(?![\w])",
+    flags=re.IGNORECASE,
+)
+_SEGMENTS = re.compile(r"(?<=[.!?])\s+|\n+")
+_JOB_HEADINGS = {
+    "required": (
+        r"(?:minimum |basic |required )?(?:requirements|qualifications|skills)|"
+        r"what (?:we(?: are|'re) looking for|you(?: will|'ll) (?:bring|need))|must.haves"
+    ),
+    "preferred": r"(?:preferred|desired|bonus) (?:requirements|qualifications|skills)|nice.to.haves",
+    "mentioned": (
+        r"(?:key )?responsibilities|what you(?: will|'ll) do|about (?:you|the (?:role|team))|"
+        r"role overview|the opportunity"
+    ),
+    "excluded": (
+        r"how to apply|application (?:process|instructions)|benefits(?: and compensation)?|"
+        r"compensation(?: and benefits)?|what we offer|about (?:us|the company)|"
+        r"equal opportunity(?: statement)?|location(?: and schedule)?"
+    ),
+}
+_JOB_HEADER = re.compile(
+    r"^\s*(?:#{1,4}\s+)?(?:"
+    + "|".join(f"(?P<{name}>{pattern})" for name, pattern in _JOB_HEADINGS.items())
+    + r")\s*(?::\s*(.*)|$)",
+    flags=re.IGNORECASE,
+)
+_SECTION_HEADER = re.compile(
+    r"^\s*(?:#{1,4}\s+)?(?:"
+    + "|".join(f"(?P<{name}>{pattern})" for name, pattern in SECTION_PATTERNS.items())
+    + r")\s*(?::\s*(.*)|$)",
+    flags=re.IGNORECASE,
+)
+_QUALIFICATION_ORDER = {"required": 0, "preferred": 1, "mentioned": 2}
+_SHORT_REQUIREMENT = re.compile(r"[A-Za-z][\w.+#-]*(?:\s+[A-Za-z][\w.+#-]*){0,2}")
 
 
 @dataclass
@@ -410,6 +225,8 @@ class ATSResult:
     recommendations: list[str]
     section_scores: dict  # per-section semantic similarity
     breakdown: dict
+    qualification_evidence: list[dict[str, str | None]] = field(default_factory=list)
+    section_status: dict[str, str] = field(default_factory=dict)
 
 
 # --- Semantic Similarity ---
@@ -426,6 +243,20 @@ def _cosine_similarity(a: Any, b: Any) -> float:
     return float(np.dot(a, b) / (norm_a * norm_b))
 
 
+def _resume_sections(resume_text: str) -> dict[str, list[str]]:
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in resume_text.splitlines():
+        header = _SECTION_HEADER.fullmatch(line)
+        if header:
+            current = next(name for name in SECTION_PATTERNS if header.group(name))
+            sections.setdefault(current, [])
+            line = header.group(len(SECTION_PATTERNS) + 1) or ""
+        if current and line.strip():
+            sections[current].append(line.strip())
+    return sections
+
+
 def _score_semantic(resume_text: str, jd_text: str) -> tuple[float, dict]:
     """Return (overall_semantic_score 0-100, per-section score dict)."""
     model = _get_model()
@@ -433,28 +264,18 @@ def _score_semantic(resume_text: str, jd_text: str) -> tuple[float, dict]:
     # Overall similarity
     resume_emb, jd_emb = model.encode([resume_text, jd_text], show_progress_bar=False)
     overall_sim = _cosine_similarity(resume_emb, jd_emb)
-    overall_score = round(overall_sim * 100, 1)
+    overall_score = round(max(0.0, overall_sim) * 100, 1)
 
     # Section-level breakdown
     section_scores: dict[str, float] = {}
-    resume_lower = resume_text.lower()
-
-    for section_name, pattern in SECTION_PATTERNS.items():
-        match = re.search(pattern, resume_lower)
-        if not match:
-            section_scores[section_name] = 0.0
-            continue
-
-        # Extract ~500 chars after the section header as the section content
-        start = match.start()
-        snippet = resume_text[start : start + 600].strip()
+    for section_name, lines in _resume_sections(resume_text).items():
+        snippet = "\n".join(lines)[:600]
         if len(snippet) < 30:
-            section_scores[section_name] = 0.0
             continue
 
         sec_emb = model.encode([snippet], show_progress_bar=False)[0]
         sim = _cosine_similarity(sec_emb, jd_emb)
-        section_scores[section_name] = round(sim * 100, 1)
+        section_scores[section_name] = round(max(0.0, sim) * 100, 1)
 
     return overall_score, section_scores
 
@@ -468,85 +289,117 @@ def _strip_boilerplate(jd_text: str) -> str:
     Splits on sentence enders and newlines to preserve unpunctuated job
     requirements. A pure-boilerplate posting keeps its original text.
     """
-    segments = re.split(r"(?<=[.!?])\s+|\n+", jd_text)
-    kept = [s for s in segments if s and not any(m in s.lower() for m in _BOILERPLATE_MARKERS)]
+    kept = [segment for _, segment in _job_segments(jd_text)]
     return " ".join(kept) if kept else jd_text
 
 
-def _tokenize(text: str) -> set[str]:
-    text = text.lower()
-    text = re.sub(r"[^a-z0-9\s]", " ", text)
-    return set(text.split())
+def _job_segments(jd_text: str):
+    """Keep role text and carry the qualification heading to each following line."""
+    heading = "mentioned"
+    for line in jd_text.splitlines():
+        header = _JOB_HEADER.fullmatch(line)
+        if header:
+            heading = next(name for name in _JOB_HEADINGS if header.group(name))
+            line = header.group(len(_JOB_HEADINGS) + 1) or ""
+        if heading == "excluded":
+            continue
+        for segment in re.split(r"(?<=[.!?])\s+|;", line):
+            segment = segment.strip()
+            lower = segment.lower()
+            if not segment or any(marker in lower for marker in _BOILERPLATE_MARKERS):
+                continue
+            kind = heading
+            if re.search(r"\b(?:preferred|a plus|nice to have|desirable)\b", lower):
+                kind = "preferred"
+            elif re.search(r"\b(?:required|must have|essential)\b", lower):
+                kind = "required"
+            yield kind, segment
 
 
-def _extract_ngrams(text: str, n: int = 2) -> set[str]:
-    # Same punctuation cleanup as _tokenize, so "machine learning," still
-    # produces the phrase "machine learning" on both sides of the match.
-    words = re.sub(r"[^a-z0-9\s]", " ", text.lower()).split()
-    return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
+def _terms_in(text: str):
+    for match in _TERM_PATTERN.finditer(text):
+        term = match[0].lower()
+        yield _TERM_LOOKUP[term] or term
 
 
-def _is_keyword(token: str) -> bool:
-    """A JD token worth surfacing as a keyword: a real word, not a number or stopword.
+def _qualification_evidence(resume_text: str, jd_text: str) -> list[dict[str, str | None]]:
+    resume_evidence: dict[str, str] = {}
+    resume_lines = _SEGMENTS.split(resume_text)
+    for line in resume_lines:
+        for term in _terms_in(line):
+            resume_evidence.setdefault(term, line.strip()[:280])
 
-    Drops digit-leading tokens — salary, counts, durations ('200k', '300', '1hr',
-    '000') — and common filler, so matched/missing keywords read as skills, not noise.
-    Known short skills (ai, ml, ci...) skip the length floor.
-    """
-    if token in TECH_SHORTHANDS:
-        return True
-    return len(token) >= 3 and not token[0].isdigit() and token not in STOP_WORDS
+    job_evidence: dict[str, dict[str, str | None]] = {}
+    kind_by_term = {}
+    for kind, segment in _job_segments(jd_text):
+        terms = dict.fromkeys(_terms_in(segment))
+        if kind != "mentioned":
+            # Keep concise, explicitly listed qualifications outside the built-in vocabulary.
+            for item in re.split(r"\s*(?:,|\band\b|\bor\b)\s*", segment.lstrip("-•* ")):
+                term = item.strip(" .")
+                if (
+                    _SHORT_REQUIREMENT.fullmatch(term)
+                    and any(char.isupper() for char in term)
+                    and not any(_terms_in(term))
+                ):
+                    words = term.casefold()
+                    terms[words] = None
+                    exact = re.compile(rf"(?<!\w){re.escape(words)}(?!\w)", re.IGNORECASE)
+                    for line in resume_lines:
+                        if exact.search(line):
+                            resume_evidence.setdefault(words, line.strip()[:280])
+                            break
+        for term in terms:
+            priority = _QUALIFICATION_ORDER[kind]
+            if priority >= kind_by_term.get(term, 3):
+                continue
+            kind_by_term[term] = priority
+            resume_excerpt = resume_evidence.get(term)
+            job_evidence[term] = {
+                "term": term,
+                "requirement": kind,
+                "status": "matched" if resume_excerpt else "missing",
+                "job_excerpt": segment[:280],
+                "resume_excerpt": resume_excerpt,
+            }
+    return [
+        job_evidence[term]
+        for term in sorted(
+            job_evidence, key=lambda k: (kind_by_term[k], k not in PRIORITY_KEYWORDS)
+        )
+    ]
 
 
-def _is_phrase_word(word: str) -> bool:
-    """One word of a candidate phrase — held to the same bar as single keywords."""
-    return (
-        bool(word)
-        and not word[0].isdigit()
-        and word not in STOP_WORDS
-        and (len(word) >= 3 or word in TECH_SHORTHANDS)
-    )
-
-
-def _score_keywords(resume_text: str, jd_text: str) -> tuple[float, list[str], list[str]]:
-    jd_text = _strip_boilerplate(jd_text)
-    resume_tokens = _tokenize(resume_text)
-    jd_tokens = _tokenize(jd_text)
-    resume_bigrams = _extract_ngrams(resume_text)
-    jd_bigrams = _extract_ngrams(jd_text)
-
-    jd_keywords = {t for t in jd_tokens if _is_keyword(t)}
-    jd_phrases = {
-        p
-        for p in jd_bigrams
-        # Distinct words only — "group group" style scrape stutter is never a skill.
-        if len(set(p.split())) == 2 and all(_is_phrase_word(w) for w in p.split())
-    }
-
-    if not jd_keywords:
+def _coverage(evidence: list[dict[str, str | None]]) -> tuple[float, list[str], list[str]]:
+    if not evidence:
         return 0.0, [], []
-
-    matched = (jd_keywords & resume_tokens) | (jd_phrases & resume_bigrams)
-    # Recognized skill phrases count toward coverage. Other bigrams provide
-    # match evidence, since incidental word order is a poor requirement signal.
-    scored_terms = jd_keywords | (jd_phrases & PRIORITY_KEYWORDS)
-    earned_terms = scored_terms & matched
-    total_weight = len(scored_terms) + len(scored_terms & PRIORITY_KEYWORDS)
-    earned_weight = len(earned_terms) + len(earned_terms & PRIORITY_KEYWORDS)
-    missing = scored_terms - earned_terms
+    matched = []
+    missing = []
+    total_weight = earned_weight = 0
+    for item in evidence:
+        term = str(item["term"])
+        weight = 1 + (item["requirement"] == "required" or term in PRIORITY_KEYWORDS)
+        total_weight += weight
+        if item["status"] == "matched":
+            earned_weight += weight
+            matched.append(term)
+        else:
+            missing.append(term)
     score = round(earned_weight / total_weight * 100, 1)
     if missing:
         score = min(score, 99.9)
-    missing_sorted = sorted(missing, key=lambda k: (k not in PRIORITY_KEYWORDS, k))
-    return score, sorted(matched), missing_sorted[:20]
+    return score, matched, missing
+
+
+def _score_keywords(resume_text: str, jd_text: str) -> tuple[float, list[str], list[str]]:
+    return _coverage(_qualification_evidence(resume_text, jd_text))
 
 
 # --- Structure Scoring ---
 
 
 def _score_structure(resume_text: str) -> tuple[float, list[str]]:
-    text_lower = resume_text.lower()
-    found = [s for s, pat in SECTION_PATTERNS.items() if re.search(pat, text_lower)]
+    found = {name for name, lines in _resume_sections(resume_text).items() if lines}
     score = len(found) / len(SECTION_PATTERNS) * 100
 
     recs: list[str] = []
@@ -571,23 +424,25 @@ def _score_structure(resume_text: str) -> tuple[float, list[str]]:
 # --- Main Entry Point ---
 
 
-def calculate_ats_score(resume_text: str, job_description: str) -> ATSResult:
+def calculate_ats_score(
+    resume_text: str, job_description: str, *, include_semantic: bool = True
+) -> ATSResult:
     # Keyword matching already drops EEO and benefits text. The semantic channel
     # needs the same view of the posting or half the composite still drifts with
     # the length of a company's legal boilerplate.
     jd_text = _strip_boilerplate(job_description)
 
-    semantic_available = True
-    try:
-        semantic_score, section_scores = _score_semantic(resume_text, jd_text)
-    except Exception as exc:
-        # Graceful degradation: fall back to keyword-only if model fails
-        logger.warning("Semantic scoring failed, falling back to keyword-only: %s", exc)
-        semantic_score = 0.0
-        section_scores = {}
-        semantic_available = False
+    semantic_available = include_semantic
+    semantic_score, section_scores = 0.0, {}
+    if include_semantic:
+        try:
+            semantic_score, section_scores = _score_semantic(resume_text, jd_text)
+        except Exception as exc:
+            logger.warning("Semantic scoring failed, using keyword and structure scoring: %s", exc)
+            semantic_available = False
 
-    kw_score, matched, missing = _score_keywords(resume_text, job_description)
+    evidence = _qualification_evidence(resume_text, job_description)
+    kw_score, matched, missing = _coverage(evidence)
     struct_score, struct_recs = _score_structure(resume_text)
 
     # Composite — if semantic scoring failed, shift weight to keyword
@@ -602,17 +457,18 @@ def calculate_ats_score(resume_text: str, job_description: str) -> ATSResult:
     if missing:
         top_missing = missing[:5]
         recommendations.append(
-            f"Add these high-priority keywords from the JD: {', '.join(top_missing)}"
+            "Check your evidence for these qualifications before editing the résumé: "
+            + ", ".join(top_missing)
         )
 
     # Semantic-aware recommendations
     if semantic_score > 0 and semantic_score < 50:
         recommendations.append(
             "Your resume has low semantic alignment with this JD. "
-            "Rewrite key bullet points to use the same language as the job posting."
+            "Use specific examples from your experience that address the role."
         )
 
-    weak_sections = [sec for sec, score in section_scores.items() if 0 < score < 40]
+    weak_sections = [sec for sec, score in section_scores.items() if score < 40]
     if weak_sections:
         recommendations.append(
             f"These sections have low alignment with the JD: {', '.join(weak_sections)}. "
@@ -621,6 +477,17 @@ def calculate_ats_score(resume_text: str, job_description: str) -> ATSResult:
 
     recommendations.extend(struct_recs)
 
+    sections = _resume_sections(resume_text)
+    section_status = {
+        name: (
+            "missing"
+            if not sections.get(name)
+            else "scored"
+            if name in section_scores
+            else "unavailable"
+        )
+        for name in SECTION_PATTERNS
+    }
     return ATSResult(
         score=final,
         semantic_score=semantic_score,
@@ -630,6 +497,8 @@ def calculate_ats_score(resume_text: str, job_description: str) -> ATSResult:
         missing_keywords=missing[:20],
         recommendations=recommendations,
         section_scores=section_scores,
+        qualification_evidence=evidence[:50],
+        section_status=section_status,
         breakdown={
             "semantic_score": semantic_score,
             "keyword_score": kw_score,

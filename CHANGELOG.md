@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Expand the public demo with realistic fictional postings, complete sample analysis, and a formatted tailored résumé preview.
+- Restore the product showcase to the landing page with a second demo entry and turn the guest tracker into editable application cards.
+- Present Job Match around ranked qualification evidence and preserve the fit score when an optional model step needs a retry.
+
+### Fixed
+- Keep the public demo sample and saved match usable while the frontend and API deploy independently. Require live scoring in the hosted browser check.
+
 ## [4.5.0] - 2026-12-14
 
 The December 4 checkpoint reached `main` through

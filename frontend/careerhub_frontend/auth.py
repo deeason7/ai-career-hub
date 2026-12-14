@@ -11,18 +11,27 @@ from careerhub_frontend.views.demo import ACTIVE_KEY
 
 
 def page_auth(cookie_manager) -> None:
-    st.title("🚀 AI Career Hub")
-    demo, account = st.columns([2, 3])
-    with demo:
-        st.subheader("Try the app")
-        st.write("Explore the workspace with sample data. No account needed.")
-        if st.button("Request demo", type="primary"):
-            st.session_state[ACTIVE_KEY] = True
-            st.rerun()
-    with account:
-        st.subheader("Sign in")
-        _account_forms(cookie_manager)
+    st.html(showcase.LANDING_STYLE)
+    with st.container(key="landing-hero"):
+        intro, account = st.columns([6, 5], gap="large", vertical_alignment="center")
+        with intro:
+            st.title("AI Career Hub")
+            st.write(
+                "Compare your résumé with a job posting, draft a cover letter, and track each application."
+            )
+            st.button("Request demo", type="primary", key="hero-demo-entry", on_click=_start_demo)
+            st.caption("Try it with a fictional résumé and sample job postings.")
+        with account.container(border=True):
+            st.subheader("Sign in")
+            _account_forms(cookie_manager)
+
     showcase.render()
+    with st.container(key="showcase-footer"):
+        st.button("Request demo", type="primary", key="showcase-demo-entry", on_click=_start_demo)
+
+
+def _start_demo() -> None:
+    st.session_state[ACTIVE_KEY] = True
 
 
 def _account_forms(cookie_manager) -> None:

@@ -96,6 +96,11 @@ jobs:
       - name: Check documentation
         run: python .github/scripts/check_docs.py
 
+      - name: Check the bundled demo fixture
+        env:
+          PYTHONPATH: backend
+        run: python .github/scripts/generate_demo_reference.py
+
       - name: Test maintenance scripts
         run: python -m unittest discover -s .github/scripts/tests -v
 
@@ -577,5 +582,5 @@ jobs:
     uses: ./.github/workflows/streamlit-browser.yml
     with:
       url: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
-      require_demo: ${{ vars.STREAMLIT_DEMO_REQUIRED == 'true' }}
+      require_demo: true
       allow_recovery: true
