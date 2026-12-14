@@ -17,10 +17,11 @@ const problems = [
   ["startup-error", (frame) => frame.locator('[data-testid="stException"]')],
 ];
 
-export function loadChromium() {
+export function launchChromium() {
   const root = process.env.CAREER_HUB_BROWSER_ROOT;
   const manifest = root ? join(root, "package.json") : new URL("../../web/package.json", import.meta.url);
-  return createRequire(manifest)("playwright-core").chromium;
+  const { chromium } = createRequire(manifest)("playwright-core");
+  return chromium.launch({ channel: "chrome", timeout: 60_000 });
 }
 
 async function waitForView(page, expected, timeoutMs) {
@@ -137,7 +138,7 @@ async function main() {
     throw new Error("Use an HTTP(S) app URL without credentials, query parameters, or a fragment");
   }
 
-  const browser = await loadChromium().launch({ channel: "chrome", timeout: 15_000 });
+  const browser = await launchChromium();
   try {
     const options = { requireDemo: values["require-demo"] };
     const first = await probeBrowser(browser, url.href, options);
