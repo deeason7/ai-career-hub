@@ -172,11 +172,11 @@ expiring a record does not yet erase all derived vectors. Read the
 The complete history is in [CHANGELOG.md](CHANGELOG.md). Changes deployed after
 the latest tag are identified there and in the status page.
 
-### v4.5.0 — Public Streamlit demo and browser verification
+### v4.6.0 — Streamlit demo and Job Match polish
 
-- Try the Streamlit workspace from the normal app link with a fictional résumé, live Job Match, cover-letter generation and résumé tailoring.
-- Check indexing for the selected résumé and distinguish saved drafts from drafts that passed QA.
-- Verify the guest and signed-in browser journeys in CI and check the public app every four hours.
+- Explore a complete fictional application with the restored Streamlit showcase, realistic postings and a guest tracker.
+- Review ranked qualification evidence in Job Match and retry optional model steps without losing the score.
+- Use saved demo results during a rollout gap and verify live matching through the public browser check.
 
 ## License
 
