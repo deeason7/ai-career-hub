@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.6.0] - 2026-12-14
+
 ### Changed
 - Expand the public demo with realistic fictional postings, complete sample analysis, and a formatted tailored résumé preview.
 - Restore the product showcase to the landing page with a second demo entry and turn the guest tracker into editable application cards.
