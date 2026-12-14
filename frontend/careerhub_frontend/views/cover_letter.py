@@ -3,12 +3,13 @@
 import time
 import uuid
 from datetime import UTC, datetime
+from hashlib import sha256
 
 import requests
 import streamlit as st
 
-from api_client import api, detail, safe_json
-from components import (
+from careerhub_frontend.api_client import api, detail, safe_json
+from careerhub_frontend.components import (
     job_description_input,
     lifecycle_badge,
     loading_spinner,
@@ -18,7 +19,7 @@ from components import (
     show_error,
     toast_success,
 )
-from ui import empty_state, nav_to, page_header, poll_outcome, poll_task
+from careerhub_frontend.ui import empty_state, nav_to, page_header, poll_outcome, poll_task
 
 # Generation is usually 20-60s (draft + AI honesty review, with up to two
 # regenerations). Past this the task is almost certainly orphaned; the backend
@@ -37,29 +38,52 @@ _OUTCOME_ERRORS = {
 }
 
 
-def _show_rag_context() -> None:
-    """Display RAG pipeline stats and recent retrieval in an expander."""
-    stats = safe_json(api("get", "/rag/stats"), {})
-    total = stats.get("total_chunks", 0)
-    by_type = stats.get("chunks_by_type", {})
-
+def _show_rag_context(resume_id: str) -> None:
+    """Display readiness for the selected résumé and allow a targeted retry."""
     with st.expander("🔍 RAG Context (Vector Store)", expanded=False):
-        if total == 0:
-            st.info(
-                "No embeddings stored yet. Upload a resume to start building your vector store."
-            )
+        endpoint = f"/rag/resumes/{resume_id}"
+        try:
+            response = api("get", f"{endpoint}/status", timeout=8)
+        except requests.RequestException:
+            response = None
+        if response is not None and response.status_code == 404:
+            st.info("This résumé is no longer available.")
             return
 
-        cols = st.columns(len(by_type) + 1)
-        cols[0].metric("Total Chunks", total)
-        for i, (source_type, count) in enumerate(sorted(by_type.items()), 1):
-            label = source_type.replace("_", " ").title()
-            cols[i].metric(label, count)
-
-        st.caption(
-            "Your documents are chunked and embedded for semantic retrieval. "
-            "The AI uses the most relevant chunks when generating cover letters."
+        payload = (
+            safe_json(response) if response is not None and response.status_code == 200 else {}
         )
+        index = payload if isinstance(payload, dict) else {}
+        state = index.get("state")
+        chunks = index.get("chunks")
+        if state == "indexed" and isinstance(chunks, int) and chunks > 0:
+            st.metric("Indexed résumé chunks", chunks)
+            st.caption("Relevant chunks are available for retrieval when drafting a letter.")
+        elif state == "expired":
+            st.info("This résumé has expired. Select a current résumé to continue.")
+        elif state == "no_text":
+            st.info("This résumé has no extractable text to index.")
+        elif state == "missing":
+            st.info(
+                "The index is empty for this résumé. A recent upload may still be indexing. "
+                "Drafting can use the résumé text while vectors are unavailable."
+            )
+            st.button("Refresh index status", key=f"refresh_index_{resume_id}")
+            if st.button("Rebuild résumé index", key=f"reindex_{resume_id}"):
+                try:
+                    with loading_spinner("Building résumé index…"):
+                        rebuilt = api("post", f"{endpoint}/reindex", timeout=60)
+                except requests.RequestException:
+                    st.warning("Could not confirm the rebuild. Refresh the index status to check.")
+                else:
+                    result = safe_json(rebuilt) if rebuilt.status_code == 200 else None
+                    if isinstance(result, dict) and result.get("state") == "indexed":
+                        toast_success("Résumé index rebuilt.")
+                        st.rerun()
+                    st.warning(detail(rebuilt, "Could not rebuild the résumé index. Try again."))
+        else:
+            st.warning("The résumé index status is unavailable. Drafting can use the résumé text.")
+            st.button("Refresh index status", key=f"refresh_index_{resume_id}")
 
 
 def _generation_status() -> None:
@@ -83,7 +107,7 @@ def _generation_status() -> None:
     if outcome == "done":
         if st.session_state.get("active_cl_id") == task.get("previous_cl_id"):
             st.session_state["active_cl_id"] = task["cl_id"]
-        toast_success("Cover letter ready!")
+        toast_success("Cover letter saved.")
     else:
         st.session_state["cl_generate_error"] = _OUTCOME_ERRORS[outcome]
     st.rerun(scope="app")
@@ -93,6 +117,19 @@ def _saved_text(label: str, text: str, *, key: str, height: int) -> None:
     # A keyed text area retains its value across reruns. Replace it with the saved text.
     st.session_state[key] = text
     st.text_area(label, height=height, key=key, disabled=True)
+
+
+def _can_export_draft(draft: dict, *, key: str) -> bool:
+    honesty = draft.get("qa_score_honesty")
+    tone = draft.get("qa_score_tone")
+    flags = draft.get("qa_flags")
+    if render_qa_scores(honesty, tone, flags):
+        return True
+    # Stale acknowledgement must not carry to an activated or newly reviewed draft.
+    version = sha256(repr((draft["generated_text"], honesty, tone, flags)).encode()).hexdigest()
+    return st.checkbox(
+        "I checked this draft’s claims against my résumé.", key=f"reviewed_{key}_{version}"
+    )
 
 
 def _saved_letter_downloads(cl_id: str, text: str, *, key: str) -> None:
@@ -110,9 +147,16 @@ def _saved_letter_downloads(cl_id: str, text: str, *, key: str) -> None:
     ):
         return
     try:
-        response = api("get", f"/cover-letters/{cl_id}/pdf")
+        response = api(
+            "get",
+            f"/cover-letters/{cl_id}/pdf",
+            params={"draft_digest": sha256(text.encode()).hexdigest()},
+        )
     except requests.RequestException:
         show_error("Could not load the PDF. Please try again.")
+        return
+    if response.status_code == 409:
+        show_error("The active draft changed. Review the latest version before exporting.")
         return
     if response.status_code != 200 or not response.content.startswith(b"%PDF-"):
         show_error("Could not load the PDF. Please try again.")
@@ -148,13 +192,9 @@ def _render_active_letter() -> bool:
 
     st.divider()
     st.subheader("📝 Your Cover Letter")
-    if cl.get("qa_score_honesty") is not None:
-        render_qa_scores(cl.get("qa_score_honesty"), cl.get("qa_score_tone"), cl.get("qa_flags"))
-    else:
-        st.caption("QA review unavailable for this version. Check the claims against your resume.")
     _saved_text("Active cover letter (read-only)", text, key=f"cl_generated_{cl_id}", height=450)
-    _saved_letter_downloads(cl_id, text, key=f"active_{cl_id}")
-    _show_rag_context()
+    if _can_export_draft(cl, key=f"active_{cl_id}"):
+        _saved_letter_downloads(cl_id, text, key=f"active_{cl_id}")
 
     st.divider()
     if st.button("📊 Track this application", use_container_width=True):
@@ -269,29 +309,23 @@ def _render_revision_history(cl_id: str) -> None:
             if not (rev.get("generated_text") or "").strip():
                 st.warning("No completed draft yet. Try another refinement or check again later.")
                 continue
-            if rev.get("qa_score_honesty") is None:
-                st.caption("⚠️ QA score unavailable for this revision.")
-            else:
-                render_qa_scores(
-                    rev.get("qa_score_honesty"),
-                    rev.get("qa_score_tone"),
-                    rev.get("qa_flags"),
-                )
             _saved_text(
                 "Revision (read-only)",
                 rev["generated_text"],
                 height=300,
                 key=f"rev_text_{rev['id']}",
             )
+            can_export = _can_export_draft(rev, key=f"rev_{rev['id']}")
             rc1, rc2, rc3 = st.columns(3)
-            rc1.download_button(
-                "⬇ TXT",
-                rev["generated_text"],
-                file_name=f"cover_letter_v{v}.txt",
-                key=f"rev_dl_{rev['id']}",
-                on_click="ignore",
-                use_container_width=True,
-            )
+            if can_export:
+                rc1.download_button(
+                    "⬇ TXT",
+                    rev["generated_text"],
+                    file_name=f"cover_letter_v{v}.txt",
+                    key=f"rev_dl_{rev['id']}",
+                    on_click="ignore",
+                    use_container_width=True,
+                )
             if rc2.button(
                 "🔀 Refine from this version",
                 key=f"branch_rev_{rev['id']}",
@@ -345,6 +379,8 @@ def _render_generation_form() -> None:
         key="cover_letter_resume_id",
         label="Choose Resume",
     )
+    if selected_id is not None:
+        _show_rag_context(selected_id)
 
     jd = job_description_input("cover_letter", height=300, label="Paste the Job Description")
 
@@ -382,8 +418,8 @@ def _render_generation_form() -> None:
 def page_cover_letter() -> None:
     page_header("✉️", "Cover Letter")
     st.markdown(
-        "Drafts a letter from **your resume only** (RAG retrieval), then an AI judge "
-        "reviews it for honesty before you see it."
+        "Drafts from your résumé and tailors it to the job posting. "
+        "The saved draft shows the AI review result and any claims that need a manual check."
     )
     _render_generation_form()
 
@@ -478,7 +514,8 @@ def _render_saved_letter_history() -> None:
             if st.button("✏️ Refine this letter", key=f"load_refine_{cl_id}"):
                 st.session_state["active_cl_id"] = cl_id
                 st.rerun()
-            _saved_letter_downloads(cl_id, text, key=f"history_{cl_id}")
+            if _can_export_draft(cl, key=f"history_{cl_id}"):
+                _saved_letter_downloads(cl_id, text, key=f"history_{cl_id}")
 
     has_next = len(history) > _HISTORY_PAGE_SIZE
     if page or has_next:

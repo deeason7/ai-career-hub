@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.5.0] - 2026-12-14
+
 The December 4 checkpoint reached `main` through
 [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) and deployed with the
 existing 4.4.3 version. The entries here include changes awaiting a release version.
@@ -17,6 +19,8 @@ existing 4.4.3 version. The entries here include changes awaiting a release vers
 - Explain the actual demo and diagnostic-only Vercel preview; update deployment, API, security and evaluation references with December 4 evidence.
 
 ### Added
+- Add a public Streamlit demo with a fictional résumé, live parsing and draft generation, and Job Match on sample postings.
+- Run guest and signed-in Streamlit browser checks against a disposable API stack and probe the deployed app every four hours.
 - Save Quick Apply drafts and linked wishlist entries in one transaction. Retries of a saved request recover the existing records.
 - Add registration, résumé management, job analysis, saved drafts, revisions and TXT/PDF downloads to the Next.js workspace.
 - Added the protected Next.js preview, same-origin session and tracker routes, bounded API wake retries and a two-account browser integration check. [PR #217](https://github.com/deeason7/ai-career-hub/pull/217)
@@ -24,6 +28,8 @@ existing 4.4.3 version. The entries here include changes awaiting a release vers
 - Split the hosted Qdrant and legacy ChromaDB images. CI audits installed hosted packages and runs the bundled MiniLM scorecard offline. [PR #219](https://github.com/deeason7/ai-career-hub/pull/219)
 
 ### Fixed
+- Isolate Streamlit imports from cached modules retained after a reload.
+- Report retrieval and rebuild options for the selected résumé. Show unavailable and flagged draft reviews separately and confirm the reviewed draft before export.
 - Keep unfinished refinements out of draft activation and branching. Accept a retry key to prevent duplicate revisions when the initial response is lost.
 - Delete résumé and letter vector chunks after their SQL records are removed. Scope semantic search to current SQL records so stale vectors stay out of results.
 - Consume refresh tokens atomically while Redis is healthy and preserve a concurrent browser refresh's cookies.

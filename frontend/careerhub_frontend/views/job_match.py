@@ -5,9 +5,9 @@ import time
 import requests
 import streamlit as st
 
-from api_client import api, safe_json
-from components import resume_labels, resume_selectbox
-from ui import (
+from careerhub_frontend.api_client import api, safe_json
+from careerhub_frontend.components import resume_labels, resume_selectbox
+from careerhub_frontend.ui import (
     chip_row,
     empty_state,
     error_state,

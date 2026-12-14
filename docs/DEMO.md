@@ -2,11 +2,23 @@
 
 [Project home](../README.md) · [Open the app](https://deeason-career.streamlit.app) · [Current status](PROJECT_STATUS.md)
 
-Follow a Python backend engineer applying for a new role: understand the fit,
-prepare a letter, check its claims, and keep the next step visible. You need an
-account, but you do not need to upload your own résumé.
+## Open the guest demo
 
-## Get the sample material
+1. Open the app and select **Request demo** beside **Sign in**. The app starts
+   with a fictional résumé and sample job postings.
+2. Select **Analyze résumé** to see its skills and experience. Pick a posting
+   and choose **Run Job Match** to see the score and skills covered. Try the
+   other posting to compare the evidence and gaps.
+3. Generate a cover letter, review any flagged claims, or generate a tailored
+   résumé that prioritizes the sample's existing experience. The guest demo
+   labels saved examples when live model calls are unavailable.
+
+## Explore the saved workspace
+
+Sign in to walk through saved drafts, revisions, and persistent tracker entries
+with the fictional documents below.
+
+### Get the sample material
 
 | File | Use |
 |---|---|
@@ -17,7 +29,7 @@ These are repository evaluation fixtures, not a real person's career or an open
 vacancy. Their companies, accomplishments, and metrics are fictional. Use them
 only to explore the app; do not copy their claims into your own application.
 
-## Walk through one application
+### Walk through one application
 
 1. **Open the [Streamlit app](https://deeason-career.streamlit.app) and register.**
    If you see a sleep page, use its wake control and wait for the workspace.

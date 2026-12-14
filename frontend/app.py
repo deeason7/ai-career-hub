@@ -1,6 +1,6 @@
 """
 AI Career Hub — Streamlit Frontend (orchestrator)
-Thin routing layer — page logic lives in views/; navigation via st.navigation.
+Routes Streamlit pages from the `careerhub_frontend.views` package.
 """
 
 import time
@@ -9,18 +9,18 @@ import requests
 import streamlit as st
 from streamlit_cookies_controller import CookieController
 
-import tour
-import ui
-from api_client import API_URL, current_user
-from auth import page_auth
-from session import bind_account, cookie_get, cookie_remove, end_session
-from views.agent import page_agent
-from views.cover_letter import page_cover_letter
-from views.dashboard import page_dashboard
-from views.job_match import page_job_match
-from views.job_tracker import page_job_tracker
-from views.legal import page_legal
-from views.resumes import page_resumes
+from careerhub_frontend import tour, ui
+from careerhub_frontend.api_client import API_URL, current_user
+from careerhub_frontend.auth import page_auth
+from careerhub_frontend.session import bind_account, cookie_get, cookie_remove, end_session
+from careerhub_frontend.views.agent import page_agent
+from careerhub_frontend.views.cover_letter import page_cover_letter
+from careerhub_frontend.views.dashboard import page_dashboard
+from careerhub_frontend.views.demo import ACTIVE_KEY, page_demo
+from careerhub_frontend.views.job_match import page_job_match
+from careerhub_frontend.views.job_tracker import page_job_tracker
+from careerhub_frontend.views.legal import page_legal
+from careerhub_frontend.views.resumes import page_resumes
 
 st.set_page_config(
     page_title="AI Career Hub",
@@ -32,6 +32,10 @@ st.set_page_config(
 # App-wide look: pill buttons, card shadows, focus rings, the score ring and
 # pipeline styles. Injected before routing so the login screen gets it too.
 ui.inject_theme()
+
+if st.session_state.get(ACTIVE_KEY):
+    page_demo()
+    st.stop()
 
 cookie_manager = CookieController()
 

@@ -8,8 +8,6 @@ import uuid
 import requests
 from readiness import ats_problems, dependency_problems
 
-DEFAULT_BASE = "https://deeason-careerhub.hf.space"
-
 RESUME = """Jordan Reyes
 Austin, TX | jordan.reyes@example.com | (512) 555-0193
 
@@ -84,8 +82,11 @@ def wait_for_health(base: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--base-url", default=DEFAULT_BASE)
+    parser.add_argument(
+        "--base-url", required=True, help="Disposable API stack base URL"
+    )
     parser.add_argument("--letter-timeout", type=int, default=300)
+    parser.add_argument("--check-demo", action="store_true")
     args = parser.parse_args()
 
     base = args.base_url.rstrip("/")
@@ -165,13 +166,22 @@ def main() -> None:
     body = {}
     while time.monotonic() < deadline:
         time.sleep(5)
-        resp = requests.get(f"{api}/cover-letters/task/{task_id}", headers=auth, timeout=60)
+        resp = requests.get(
+            f"{api}/cover-letters/task/{task_id}", headers=auth, timeout=60
+        )
         body = expect(resp, "poll", (200,))
+        if body.get("status") == "FAILURE":
+            fail("letter generation", "worker reported failure")
         if body.get("result"):
             break
     else:
-        resp = requests.get(f"{api}/cover-letters/{letter_id}", headers=auth, timeout=60)
-        fail("letter wait", f"timeout {args.letter_timeout}s — letter says {resp.text[:250]}")
+        resp = requests.get(
+            f"{api}/cover-letters/{letter_id}", headers=auth, timeout=60
+        )
+        fail(
+            "letter wait",
+            f"timeout {args.letter_timeout}s — letter says {resp.text[:250]}",
+        )
 
     text = body["result"]
     if len(text) < 200:
@@ -180,14 +190,30 @@ def main() -> None:
     if qa:
         print(
             f"qa honesty {qa.get('honesty_score')}/10, tone {qa.get('tone_score')}/10, "
-            f"flags {qa.get('flags')}, passed {qa.get('passed')}"
+            f"passed {qa.get('passed')}"
         )
     else:
-        print("warning: letter completed without QA scores")
+        fail("letter QA", "review verdict unavailable")
+
+    if args.check_demo:
+        for path, payload, field in (
+            ("resume", None, "full_name"),
+            ("letter", {"job_id": "platform"}, "text"),
+            ("tailored-resume", {"job_id": "platform"}, "text"),
+        ):
+            resp = requests.post(f"{api}/demo/{path}", json=payload, timeout=65)
+            output = expect(resp, f"demo {path}", (200,))
+            if output.get("mode") != "live" or not output.get(field):
+                fail(f"demo {path}", "missing live model output")
+            if path == "letter" and output.get("qa_status") not in {
+                "passed",
+                "flagged",
+            }:
+                fail("demo letter QA", "review verdict unavailable")
+            print(f"demo {path}: live output available")
 
     print(
-        f"\nPASS — {len(text)}-char letter in {time.monotonic() - started:.0f}s total; "
-        f"review probe data for cleanup; the first resume and account do not expire"
+        f"\nPASS — {len(text)}-char letter in {time.monotonic() - started:.0f}s total"
     )
 
 

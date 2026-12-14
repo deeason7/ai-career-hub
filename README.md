@@ -37,6 +37,12 @@ savings and hiring improvements have not yet been measured.
 
 ## Try your first application
 
+Open the app and choose **Request demo** to analyze a fictional résumé, compare
+sample postings, and try letter generation or résumé tailoring without an account.
+Choose **Sign in** for the saved workspace. [Open Career Hub](https://deeason-career.streamlit.app)
+
+### Saved workspace
+
 1. **[Open Career Hub](https://deeason-career.streamlit.app)** and register. If
    Streamlit shows a sleep page, use its wake button and wait for the workspace.
 2. **Upload a résumé in Resumes.** Try the [fictional Python résumé](backend/evals/datasets/resumes/backend_python.txt)
@@ -166,11 +172,11 @@ expiring a record does not yet erase all derived vectors. Read the
 The complete history is in [CHANGELOG.md](CHANGELOG.md). Changes deployed after
 the latest tag are identified there and in the status page.
 
-### v4.4.3 — Scoring quality and evaluation
+### v4.5.0 — Public Streamlit demo and browser verification
 
-- Semantic and keyword scoring use the same job text after removing employer boilerplate.
-- Seven scoring gates exercise 20 labeled pairs. Later deployment work adds a
-  standalone model bundle and verifies inference without network access.
+- Try the Streamlit workspace from the normal app link with a fictional résumé, live Job Match, cover-letter generation and résumé tailoring.
+- Check indexing for the selected résumé and distinguish saved drafts from drafts that passed QA.
+- Verify the guest and signed-in browser journeys in CI and check the public app every four hours.
 
 ## License
 

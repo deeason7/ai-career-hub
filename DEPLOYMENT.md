@@ -129,6 +129,7 @@ GitHub commit and backend tree ID with the deployment record.
 |---|---|
 | Website shows a sleep page | Open the website and use Streamlit's wake control; verify runtime health afterward |
 | Outer page returns 200 but app fails | Inspect Streamlit runtime status/logs; the hosting wrapper is not the application |
+| Streamlit shows an import error after a source update | Inspect the traceback in **Manage app**, reboot the app from the Cloud logs menu, then confirm the sign-in screen renders in a private window |
 | API edge fails | Inspect the Space build/runtime/logs; distinguish provider error pages from API errors |
 | API dependency is down | Inspect the named provider and configured connection; a suspended service may require console recovery |
 | API reports `SchemaRevisionMismatch` | Check the startup migration logs and compare `alembic current` with `alembic heads` from the running build before promoting the release |
@@ -174,12 +175,14 @@ vectors, account records, backups and logs have separate retention concerns;
 
 Run local/CI checks from [CONTRIBUTING](CONTRIBUTING.md), build the production image,
 run the real-model evaluation, and verify the intended release version. Then run
-**Live Smoke** in Actions and exercise the browser with synthetic data: login,
+**Live Smoke** in Actions. Open Streamlit in a private window and confirm the
+sign-in screen renders. Exercise the browser with synthetic data: login,
 upload, match, generation/refinement, PDF export and tracker update.
 
-Live Smoke creates a synthetic account/documents and uses actual LLM calls. Its
-current cleanup coverage is limited; remove probe records or inspect lifecycle
-results afterward. Do not run it repeatedly as a free health ping.
+Live Smoke uses a staging model key and a disposable PostgreSQL, Redis and Qdrant
+stack. It verifies signed-in draft QA and the live public sample model routes, then
+removes the test stack. Configure `GROQ_API_KEY` in the `streamlit-staging` Actions
+environment before dispatching it. The public browser monitor runs separately.
 
 ## AWS standby
 

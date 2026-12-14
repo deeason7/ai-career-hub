@@ -4,15 +4,16 @@ import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.api.v1.deps import get_current_user
 from app.core.db import get_async_session, sync_engine
+from app.core.limiter import rate_limit
 from app.models.cover_letter import CoverLetter
 from app.models.resume import Resume
 from app.models.user import User
@@ -20,6 +21,7 @@ from app.services.lifecycle import (
     current_cover_letter_filter,
     current_resume_filter,
     delete_document_embeddings,
+    index_document_embeddings,
 )
 
 router = APIRouter()
@@ -38,6 +40,88 @@ class RAGSearchResult(BaseModel):
     source_id: str
     chunk_index: int
     distance: float
+
+
+class ResumeIndexStatus(BaseModel):
+    state: Literal["indexed", "missing", "no_text", "expired"]
+    chunks: int = 0
+
+
+async def _owned_resume_for_index(
+    session: AsyncSession, user_id: uuid.UUID, resume_id: uuid.UUID
+) -> tuple[str, bool]:
+    row = (
+        await session.exec(
+            select(Resume.raw_text, current_resume_filter(user_id, datetime.now(UTC))).where(
+                Resume.id == resume_id, Resume.user_id == user_id
+            )
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Resume not found.")
+    raw_text, is_current = row
+    return raw_text, is_current
+
+
+@router.get("/resumes/{resume_id}/status")
+async def rag_resume_status(
+    resume_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+) -> ResumeIndexStatus:
+    """Report the current vector index for one owned resume, including older uploads."""
+    from app.services.embedding_service import get_embedding_stats  # noqa: PLC0415
+
+    raw_text, is_current = await _owned_resume_for_index(session, current_user.id, resume_id)
+    if not is_current:
+        return ResumeIndexStatus(state="expired")
+    if not raw_text.strip():
+        return ResumeIndexStatus(state="no_text")
+
+    try:
+        stats = await asyncio.to_thread(
+            get_embedding_stats, current_user.id, owned_sources={"resume": {str(resume_id)}}
+        )
+    except Exception as exc:
+        logger.warning("Resume index lookup failed: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Resume index unavailable."
+        ) from exc
+    chunks = stats["total_chunks"]
+    return ResumeIndexStatus(state="indexed" if chunks else "missing", chunks=chunks)
+
+
+@router.post("/resumes/{resume_id}/reindex")
+@rate_limit("3/minute")
+async def rag_resume_reindex(
+    request: Request,
+    resume_id: uuid.UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_async_session)],
+) -> ResumeIndexStatus:
+    """Rebuild one resume's index. Retries replace the same chunk IDs."""
+    user_id = current_user.id
+    raw_text, is_current = await _owned_resume_for_index(session, user_id, resume_id)
+    if not is_current:
+        return ResumeIndexStatus(state="expired")
+    if not raw_text.strip():
+        return ResumeIndexStatus(state="no_text")
+    # The indexing helper uses its own sessions. Release the request's read transaction first.
+    await session.rollback()
+
+    try:
+        chunks = await asyncio.to_thread(
+            index_document_embeddings, sync_engine, Resume, user_id, resume_id, {"resume": raw_text}
+        )
+    except Exception as exc:
+        logger.warning("Resume reindex failed: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Resume reindex unavailable."
+        ) from exc
+    _, is_current = await _owned_resume_for_index(session, user_id, resume_id)
+    if not is_current:
+        return ResumeIndexStatus(state="expired")
+    return ResumeIndexStatus(state="indexed" if chunks else "missing", chunks=chunks)
 
 
 async def _owned_sources(session: AsyncSession, user_id: uuid.UUID) -> dict[str, set[str]]:
