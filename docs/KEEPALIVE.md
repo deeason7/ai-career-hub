@@ -24,7 +24,7 @@ results before describing availability.
 [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) ·
 [Streamlit hibernation](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app#app-hibernation)
 
-## Current activation — December 4, 2026
+## December 4, 2026 checkpoint
 
 The corrected workflow is now on `main` after PR #224.
 The [07:40 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/47291030381)
@@ -33,8 +33,9 @@ The [20:35 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/47420
 later passed the API but found Streamlit asleep on three attempts. The checker
 correctly failed even though the hosting page returned HTTP 200; this guide does
 not establish a subsequent recovery.
-The current backend now supplies semantic health despite retaining the version
-number 4.4.3. Historical missing-semantic warnings below describe older deployments.
+The December 4 backend supplied semantic health while serving v4.4.3.
+Historical missing-semantic warnings below describe earlier builds.
+[Current release evidence](PROJECT_STATUS.md)
 Manual checks default to read-only; daily lifecycle cleanup has its own job.
 
 ## Diagnosis, 2026-11-15
@@ -72,9 +73,9 @@ changes, and the workflow records Python/OpenSSL versions. Image patch updates s
 
 - API HTTP status must be 200 and its JSON must report `api=ok`, DB/vector `ok`,
   and Redis `ok` or explicitly `disabled`. Missing signals fail.
-- Semantic inference must be `ok`. Only scheduled warming can permit an absent
-  signal from independently confirmed v4.4.3, with an explicit warning. Newer releases
-  cannot use that exception. Deployment and live-smoke validation remain strict.
+- Semantic inference must be `ok` for scheduled checks, deployment, and live smoke.
+  The diagnostic option `--allow-missing-semantic` labels an absent signal as
+  unverified only for an independently confirmed v4.4.3 response.
 - Community Cloud must report viewer status 5 and runtime HTTP `200 ok` at
   `/~/+/_stcore/health`. Cookie-aware bounded redirects preserve provider sessions.
   Local Streamlit uses `/_stcore/health`.
