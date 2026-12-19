@@ -40,8 +40,16 @@ const browser = await launchChromium();
 let step = "sign in";
 let page;
 try {
-  page = await browser.newPage({ acceptDownloads: true, viewport: { width: 1280, height: 900 } });
-  page.setDefaultTimeout(25_000);
+  const freshPage = async () => {
+    const session = await browser.newPage({
+      acceptDownloads: true,
+      viewport: { width: 1280, height: 900 },
+    });
+    session.setDefaultTimeout(25_000);
+    await session.goto(app);
+    return session;
+  };
+  page = await freshPage();
   const button = (name) => page.getByRole("button", { name }).first();
   const nav = (name) => page.getByTestId("stSidebar").getByRole("link", { name });
   const login = async () => {
@@ -60,9 +68,9 @@ try {
     // the next render. Wait for its dismiss button before using the sidebar.
     if (await home.isVisible()) await button(/^Maybe later$/).click();
     await nav(/Resumes/).waitFor();
+    return tracker.isVisible();
   };
 
-  await page.goto(app);
   await login();
   step = "upload and analyze a résumé";
   await nav(/Resumes/).click();
@@ -139,13 +147,22 @@ try {
   const notes = "Confirm the interview date with the hiring team.";
   await form.getByRole("textbox", { name: "Notes", exact: true }).fill(notes);
   await form.getByRole("button", { name: "Save details", exact: true }).click();
-  const updatedCard = applicationCard(/Northwind Research.*Platform Engineer.*applied/i);
-  await updatedCard.locator("summary").waitFor();
+  const savedTitle = /Northwind Research.*Platform Engineer.*applied/i;
+  await applicationCard(savedTitle).locator("summary").waitFor();
 
+  step = "verify saved Tracker fields in a fresh browser context";
   await button(/Logout/).click();
-  await login();
-  await nav(/Tracker/).click();
-  const savedForm = await openDetails(updatedCard);
+  await page.getByRole("button", { name: "Login", exact: true }).waitFor();
+  // A new context cannot retain form values or a previous Tracker render.
+  await page.close();
+  page = await freshPage();
+  const onTracker = await login();
+  if (!onTracker) await nav(/Tracker/).click();
+  const savedCard = applicationCard(savedTitle);
+  const savedForm = await openDetails(savedCard);
+  assert.equal(await savedCard.count(), 1);
+  assert.equal(await savedForm.getByRole("textbox", { name: "Company", exact: true }).inputValue(), "Northwind Research");
+  assert.equal(await savedForm.getByRole("textbox", { name: "Role / Title", exact: true }).inputValue(), "Platform Engineer");
   assert.equal(await savedForm.getByRole("textbox", { name: "Notes", exact: true }).inputValue(), notes);
   console.log("Signed-in browser workflow passed: upload, match, QA, revision, PDF and tracker.");
 } catch (error) {
