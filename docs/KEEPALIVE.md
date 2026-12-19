@@ -10,8 +10,17 @@ The browser visits the normal app link, enters the guest demo and runs the
 sample match. This path uses zero generation calls and creates no account or
 document records. The workflow reports a sleep screen, startup failure or
 failed match separately from the API dependency check. Use the visible wake
-control if Streamlit hibernates. The first result and any successful retry
-appear separately in the workflow summary.
+control if Streamlit hibernates. The first result and any retry appear separately.
+A sleep page ends the visit without a retry or a wake action. Other failures
+get one fresh session after five seconds. Scheduled checks require first-visit
+success. Post-deploy checks also accept a successful second visit.
+
+The browser reports elapsed time to a usable demo control separately from
+total elapsed time through scoring. The HTTP status belongs to the first page
+navigation. A different final top-level origin fails the check. The socket
+label records whether a same-origin Streamlit connection delivered a frame.
+No frame payloads, cookies or redirect URLs are reported. An unobserved socket
+is inconclusive on an embedded host. The live match remains the functional gate.
 
 Scheduled and post-deploy checks require the demo and a live match. A saved
 score is available to visitors during a temporary outage and produces a distinct
@@ -19,6 +28,16 @@ browser check failure. Use **Keep Warm** with **Require demo** enabled to run th
 same check manually. Keep the cleanup option off for this dispatch. Daily
 lifecycle cleanup has its own job. Review one week of first visits and recovery
 results before describing availability.
+
+### December 19, 2026 incident
+
+The [23:04 UTC scheduled visit](https://github.com/deeason7/ai-career-hub/actions/runs/50551438646)
+reached the Community Cloud sleep page in 3.92 seconds. The API job passed
+for v4.6.0, including PostgreSQL, Redis, Qdrant and semantic inference.
+The [08:57 UTC run](https://github.com/deeason7/ai-career-hub/actions/runs/50467926150)
+completed lifecycle cleanup only. Exclude cleanup jobs when counting successful
+browser visits. A four-hour schedule does not guarantee four-hour delivery or
+prevent hibernation.
 
 [Browser probe](../.github/scripts/streamlit_browser.mjs) ·
 [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) ·
@@ -78,8 +97,9 @@ changes, and the workflow records Python/OpenSSL versions. Image patch updates s
 - Community Cloud must report viewer status 5 and runtime HTTP `200 ok` at
   `/~/+/_stcore/health`. Cookie-aware bounded redirects preserve provider sessions.
   Local Streamlit uses `/_stcore/health`.
-- Every required surface is checked even when another fails. Failed services retry
-  up to three times, 30 seconds apart. Healthy services are retained. Workflow steps
+- Every required surface is checked even when another fails. The readiness CLI defaults to
+  three attempts 30 seconds apart. Scheduled API checks request five attempts
+  15 seconds apart within 150 seconds. Healthy services are retained. Workflow steps
   impose total execution limits in addition to request timeouts.
 - Oversized, incomplete, malformed and unexpected responses fail. Logs contain safe
   status/error labels, never raw provider bodies, redirect URLs or cookies.
