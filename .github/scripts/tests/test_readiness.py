@@ -71,6 +71,31 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(check["version"], "4.4.4")
         self.assertGreaterEqual(check["elapsed_ms"], 0)
 
+    def test_warm_identity_does_not_depend_on_an_api_homepage(self):
+        for version, expected_ok in (
+            ("4.6.0", True),
+            ("4.5.0", False),
+            (SENTINEL, False),
+            (None, False),
+        ):
+            with self.subTest(version=version):
+                body = {**healthy(), "version": version, "source_tree": SOURCE_TREE}
+                with patch.object(
+                    readiness, "get", return_value=json.dumps(body).encode()
+                ) as get:
+                    result = readiness.probe(
+                        "https://api.example",
+                        None,
+                        "4.6.0",
+                        expected_source_tree=SOURCE_TREE,
+                    )
+                self.assertEqual(result["ok"], expected_ok)
+                self.assertEqual(get.call_count, 1)
+                self.assertEqual(
+                    get.call_args.args[1], "https://api.example/health/warm"
+                )
+                self.assertNotIn(SENTINEL, json.dumps(result))
+
     def test_invalid_health_body_is_not_healthy(self):
         for body in (None, [], {}, "ok"):
             with self.subTest(body=body):
