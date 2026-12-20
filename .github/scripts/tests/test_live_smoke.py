@@ -161,6 +161,48 @@ class SmokeTests(unittest.TestCase):
         self.assertEqual(get.call_count, 3)
         self.post.assert_not_called()
 
+    def test_unavailable_review_and_malformed_response_are_distinct(self):
+        valid = {"honesty_score": 7, "tone_score": 8}
+        for status in ("passed", "flagged"):
+            smoke.check_review(valid, status)
+        for status, review, expected in (
+            ("unavailable", None, "review reported unavailable by API"),
+            ("unavailable", valid, "review reported unavailable by API"),
+            ("passed", None, "review scores missing"),
+            ("flagged", {"tone_score": PRIVATE}, "invalid review scores"),
+            (PRIVATE, valid, "invalid review status"),
+            ([], valid, "invalid review status"),
+        ):
+            with self.subTest(expected=expected), self.assertRaises(SystemExit):
+                smoke.check_review(review, status)
+            self.assertTrue(self.output.getvalue().rstrip().endswith(expected))
+
+    def test_review_warnings_allow_only_known_reasons(self):
+        for label in (
+            "rate_limited",
+            "invalid_response",
+            "provider_connection",
+            "unexpected_error",
+        ):
+            warning = f"WARNING:app.services.qa_service:Cover-letter QA unavailable (reason={label})"
+            self.assertEqual(
+                diagnostics.summarize([warning, warning, PRIVATE]),
+                [f"Signed-in review failure category: {label}"],
+            )
+        self.assertEqual(
+            diagnostics.summarize(
+                [
+                    "Cover-letter QA unavailable (reason=secret_text)",
+                    f"Cover-letter QA unavailable (reason=rate_limited) {PRIVATE}",
+                    "Demo letter review unavailable: ValidationError",
+                ]
+            ),
+            [
+                "Demo letter review failure category: validation",
+                "Signed-in review failure category: unknown",
+            ],
+        )
+
     def test_signed_in_and_guest_flow_with_fictional_data(self):
         self.post.side_effect = [
             response({}, 201),
@@ -221,7 +263,8 @@ class SmokeTests(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            diagnostics.summarize([PRIVATE]), ["No classified demo warning available"]
+            diagnostics.summarize([PRIVATE]),
+            ["No classified review or demo warning available"],
         )
 
 

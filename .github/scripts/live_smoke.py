@@ -232,7 +232,8 @@ def main() -> None:
     text = body["result"]
     if not isinstance(text, str) or len(text.strip()) < 200:
         fail("letter content", "missing or short letter")
-    check_review(body.get("qa"))
+    print("signed-in letter: live output available")
+    check_review(body.get("qa"), body.get("qa_review_status"))
 
     if args.check_demo:
         check_demo(api, args.demo_pause)
@@ -242,12 +243,18 @@ def main() -> None:
     )
 
 
-def check_review(qa: object) -> None:
+def check_review(qa: object, status: object = None) -> None:
+    if status == "unavailable":
+        fail("letter QA", "review reported unavailable by API")
+    if status not in ("passed", "flagged", None):
+        fail("letter QA", "invalid review status")
+    if qa is None:
+        fail("letter QA", "review scores missing")
     if not isinstance(qa, dict) or not all(
         type(qa.get(key)) is int and 1 <= qa[key] <= 10
         for key in ("honesty_score", "tone_score")
     ):
-        fail("letter QA", "review verdict unavailable")
+        fail("letter QA", "invalid review scores")
     print(f"qa honesty {qa['honesty_score']}/10, tone {qa['tone_score']}/10")
 
 

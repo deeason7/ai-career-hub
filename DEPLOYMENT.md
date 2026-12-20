@@ -185,6 +185,12 @@ removes the test stack. Configure `GROQ_API_KEY` in the `streamlit-staging` Acti
 environment before dispatching it. A Space secret applies only to that Space.
 The public browser monitor runs separately.
 
+The signed-in checks run first. A generated letter can be saved even if the
+reviewer is unavailable. The probe reports that case separately from missing
+or invalid scores. On failure, the workflow looks for a signed-in review
+warning and prints only its category. When a step fails, later samples remain
+untested.
+
 The staging probe waits 60 seconds before each of its three guest samples to
 reduce bursts against per-minute provider limits. This adds up to three minutes
 inside the existing ten-minute probe deadline. The probe never repeats a POST
