@@ -7,7 +7,7 @@ import pytest
 import requests
 from streamlit.testing.v1 import AppTest
 
-from views import agent
+from careerhub_frontend.views import agent
 
 _JOB_URL = "https://jobs.example.com/job-1"
 _RESUME_ID = "sample-resume"
@@ -28,7 +28,7 @@ def _response(status, body):
 
 
 def _app():
-    app = AppTest.from_string("from views.agent import page_agent\npage_agent()")
+    app = AppTest.from_string("from careerhub_frontend.views.agent import page_agent\npage_agent()")
     app.session_state["token"] = "sample-session"
     return app.run()
 

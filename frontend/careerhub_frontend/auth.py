@@ -3,16 +3,38 @@
 import requests
 import streamlit as st
 
-import showcase
-from api_client import API_URL, detail, safe_json
-from components import show_error, show_success
-from session import cookie_set, start_session
+from careerhub_frontend import showcase
+from careerhub_frontend.api_client import API_URL, detail, safe_json
+from careerhub_frontend.components import show_error, show_success
+from careerhub_frontend.session import cookie_set, start_session
+from careerhub_frontend.views.demo import ACTIVE_KEY
 
 
 def page_auth(cookie_manager) -> None:
-    # First arrival gets the product story full-screen; ✕ drops into sign-in.
-    showcase.render_overlay()
-    st.title("🚀 AI Career Hub")
+    st.html(showcase.LANDING_STYLE)
+    with st.container(key="landing-hero"):
+        intro, account = st.columns([6, 5], gap="large", vertical_alignment="center")
+        with intro:
+            st.title("AI Career Hub")
+            st.write(
+                "Compare your résumé with a job posting, draft a cover letter, and track each application."
+            )
+            st.button("Request demo", type="primary", key="hero-demo-entry", on_click=_start_demo)
+            st.caption("Try it with a fictional résumé and sample job postings.")
+        with account.container(border=True):
+            st.subheader("Sign in")
+            _account_forms(cookie_manager)
+
+    showcase.render()
+    with st.container(key="showcase-footer"):
+        st.button("Request demo", type="primary", key="showcase-demo-entry", on_click=_start_demo)
+
+
+def _start_demo() -> None:
+    st.session_state[ACTIVE_KEY] = True
+
+
+def _account_forms(cookie_manager) -> None:
     tab_login, tab_register = st.tabs(["🔐 Login", "📝 Register"])
 
     with tab_login:
@@ -96,6 +118,3 @@ def page_auth(cookie_manager) -> None:
                         )
                     else:
                         show_error(detail(resp, "Registration failed."))
-
-    # The product story scrolls below the sign-in card — the landing is the demo.
-    showcase.render()

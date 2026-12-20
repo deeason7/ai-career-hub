@@ -5,8 +5,8 @@ import json
 import requests
 import streamlit as st
 
-from api_client import api, detail, safe_json
-from ui import (
+from careerhub_frontend.api_client import api, detail, safe_json
+from careerhub_frontend.ui import (
     chip_row,
     empty_state,
     error_state,
@@ -26,7 +26,7 @@ def _parse_failed(resume_body: dict) -> bool:
         return False
 
 
-def _render_analysis(parsed: dict) -> None:
+def render_analysis(parsed: dict, *, show_json: bool = True) -> None:
     """Readable view of the LLM-parsed resume; the shape varies, so render defensively."""
     if parsed.get("parse_failed"):
         st.warning(
@@ -35,12 +35,24 @@ def _render_analysis(parsed: dict) -> None:
             "Delete and re-upload to retry the parse."
         )
         return
+    contact = [
+        parsed[key]
+        for key in ("location", "email", "phone", "linkedin_url", "github_url")
+        if parsed.get(key)
+    ]
+    if contact:
+        st.text(" · ".join(str(value) for value in contact))
     if parsed.get("summary"):
         st.markdown(f"_{parsed['summary']}_")
-    skills = parsed.get("skills") or []
-    if skills:
-        st.markdown("**Skills**")
-        chip_row([str(s) for s in skills[:40]], tone="brand")
+    for label, key in (
+        ("Skills", "skills"),
+        ("Programming languages", "programming_languages"),
+        ("Frameworks", "frameworks"),
+        ("Tools", "tools"),
+    ):
+        if values := parsed.get(key):
+            st.markdown(f"**{label}**")
+            chip_row(values[:40], tone="brand")
     experience = [j for j in (parsed.get("experience") or []) if isinstance(j, dict)]
     if experience:
         st.markdown("**Experience**")
@@ -60,10 +72,29 @@ def _render_analysis(parsed: dict) -> None:
             line = " · ".join(
                 str(v) for v in (e.get("degree"), e.get("institution"), e.get("year")) if v
             )
+            if line and e.get("gpa"):
+                line += f" · GPA {e['gpa']}"
             if line:
                 st.markdown(f"- {line}")
-    with st.expander("Raw parsed JSON"):
-        st.json(parsed)
+    if certifications := parsed.get("certifications"):
+        st.markdown("**Certifications**")
+        for certification in certifications:
+            st.text(certification)
+    if projects := parsed.get("projects"):
+        st.markdown("**Projects**")
+        for project in projects:
+            if not isinstance(project, dict):
+                continue
+            if project.get("name"):
+                st.text(project["name"])
+            if project.get("description"):
+                st.caption(project["description"])
+            if project.get("tech_stack"):
+                chip_row(project["tech_stack"])
+    if show_json:
+        with st.expander("Raw parsed JSON"):
+            metadata = {"mode", "reason", "fixture_id", "missing_fields", "review_fields"}
+            st.json({key: value for key, value in parsed.items() if key not in metadata})
 
 
 def page_resumes() -> None:
@@ -162,6 +193,6 @@ def page_resumes() -> None:
             if st.session_state.get(analysis_key):
                 analysis_resp = api("get", f"/resumes/{r['id']}/analysis")
                 if analysis_resp.status_code == 200:
-                    _render_analysis(safe_json(analysis_resp, {}))
+                    render_analysis(safe_json(analysis_resp, {}))
                 else:
                     show_error(detail(analysis_resp, "No analysis available."))

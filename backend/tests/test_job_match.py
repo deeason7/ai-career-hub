@@ -192,9 +192,10 @@ async def test_steps_run_one_at_a_time(
     """Each step finishes before the next starts — parallel calls trip the TPM cap."""
     seen = {}
 
-    def skill_gap_spy(resume_text, jd, on_busy=None):
+    def skill_gap_spy(resume_text, jd, on_busy=None, *, ats_result):
         task = next(iter(fake_task_store.values()))
         seen["ats_when_skill_gap_runs"] = task.get("step:ats")
+        assert ats_result["score"] == 72.0
         return _FAKE_SKILL_GAP
 
     def interview_spy(resume_text, jd, on_busy=None):
@@ -223,7 +224,7 @@ async def test_busy_wait_surfaces_as_waiting_step(
     """The on_busy hook flips the step to 'waiting' — what the live UI renders."""
     observed = {}
 
-    def busy_then_fine(resume_text, jd, on_busy=None):
+    def busy_then_fine(resume_text, jd, on_busy=None, *, ats_result=None):
         on_busy(4.0)  # exactly what call_structured does before a backoff sleep
         task = next(iter(fake_task_store.values()))
         observed["during_wait"] = task.get("step:skill_gap")
@@ -256,15 +257,17 @@ async def test_rate_limited_out_reports_honest_error(
 
     poll = await client.get(f"/api/v1/analysis/task/{resp.json()['task_id']}", headers=auth_headers)
     task = poll.json()
-    assert task["status"] == "FAILURE"
-    assert "rate limit" in task["error"].lower()
+    assert task["status"] == "SUCCESS"
+    assert task["result"]["ats"]["score"] == 72.0
+    assert "rate limit" in task["result"]["stage_errors"]["skill_gap"].lower()
+    assert "interview" in task["result"]["stage_errors"]
     assert task["steps"]["ats"] == "done"
     assert task["steps"]["skill_gap"] == "failed"
     assert task["steps"]["interview"] == "pending"  # never started — runs are sequential
 
 
 @pytest.mark.asyncio
-async def test_inline_rate_limited_returns_503(
+async def test_inline_rate_limited_keeps_ats_available(
     client: AsyncClient, auth_headers: dict, resume_id: str, no_task_store
 ):
     with (
@@ -274,8 +277,43 @@ async def test_inline_rate_limited_returns_503(
     ):
         resp = await _submit(client, auth_headers, resume_id)
 
-    assert resp.status_code == 503
-    assert resp.headers.get("retry-after") == "60"
+    assert resp.status_code == 200
+    assert resp.json()["ats"]["score"] == 72.0
+    assert "rate limit" in resp.json()["stage_errors"]["skill_gap"]
+
+
+@pytest.mark.asyncio
+async def test_optional_failure_keeps_other_results_and_supports_targeted_retry(
+    client: AsyncClient, auth_headers: dict, resume_id: str, no_task_store
+):
+    with (
+        patch(_ATS_PATCH, return_value=_fake_ats_obj()) as score,
+        patch(_SKILL_PATCH, return_value=_FAKE_SKILL_GAP),
+        patch(
+            _INTERVIEW_PATCH, side_effect=[RuntimeError("provider unavailable"), _FAKE_QUESTIONS]
+        ),
+    ):
+        initial = await _submit(client, auth_headers, resume_id)
+        retry = await client.post(
+            "/api/v1/analysis/job-match/retry/interview",
+            json={"resume_id": resume_id, "job_description": "Python backend engineer role"},
+            headers=auth_headers,
+        )
+    assert initial.json()["ats"]["score"] == 72.0
+    assert initial.json()["skill_gap"] == _FAKE_SKILL_GAP
+    assert "interview" in initial.json()["stage_errors"]
+    assert retry.json() == {"interview_questions": _FAKE_QUESTIONS}
+    assert score.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_stage_retry_checks_resume_ownership(client: AsyncClient, auth_headers: dict):
+    response = await client.post(
+        "/api/v1/analysis/job-match/retry/interview",
+        json={"resume_id": str(uuid.uuid4()), "job_description": "Python backend engineer role"},
+        headers=auth_headers,
+    )
+    assert response.status_code == 404
 
 
 # ── Poll guards ───────────────────────────────────────────────────────────────

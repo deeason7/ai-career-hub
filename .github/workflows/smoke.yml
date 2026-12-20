@@ -1,17 +1,10 @@
 name: Live Smoke
 
-# One click proves the deployed LLM path end to end: health, register, login,
-# resume upload, ATS score, cover-letter generation and the QA verdict, against
-# the live free tier by default. Dispatch-only on purpose — every run spends
-# real LLM calls and writes rows (which the 15-day lifecycle purge removes).
+# Real model calls run against disposable services, including the signed-in
+# probe's account and documents. The staging key is scoped to this workflow.
 
 on:
   workflow_dispatch:
-    inputs:
-      base_url:
-        description: "API base to probe"
-        required: false
-        default: "https://deeason-careerhub.hf.space"
 
 permissions:
   contents: read
@@ -19,8 +12,9 @@ permissions:
 jobs:
   smoke:
     name: End-to-end probe
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    environment: streamlit-staging
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -31,7 +25,36 @@ jobs:
       - name: Install the HTTP client
         run: pip install requests
 
-      - name: Run the probe
+      - name: Start disposable services and verify the real model paths
+        shell: bash
         env:
-          SMOKE_BASE_URL: ${{ inputs.base_url }}
-        run: python .github/scripts/live_smoke.py --base-url "$SMOKE_BASE_URL"
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [[ -z "$GROQ_API_KEY" ]]; then
+            echo 'Configure GROQ_API_KEY in the streamlit-staging environment.'
+            exit 1
+          fi
+          export PREVIEW_SIGNING_KEY="$(openssl rand -hex 32)"
+          export CAREER_HUB_PREVIEW_API_TOKEN="$(openssl rand -hex 32)"
+          cat > "$RUNNER_TEMP/live-smoke-api.yml" <<'YAML'
+          services:
+            api:
+              ports: ["127.0.0.1:8000:8000"]
+              environment:
+                GROQ_API_KEY: ${GROQ_API_KEY:?Configure the staging model key}
+          YAML
+          stack=(docker compose --env-file /dev/null -p live-model-smoke
+            -f docker-compose.preview.yml -f "$RUNNER_TEMP/live-smoke-api.yml")
+          trap '"${stack[@]}" down --volumes' EXIT
+          "${stack[@]}" up --detach --build api
+          timeout 180s python .github/scripts/readiness.py --api-base http://127.0.0.1:8000 \
+            --require-redis --attempts 12 --retry-delay 5 --request-timeout 8
+          # Space out staging samples to reduce bursts against per-minute limits.
+          result=0
+          timeout 600s python -u .github/scripts/live_smoke.py \
+            --base-url http://127.0.0.1:8000 --check-demo --demo-pause 60 || result=$?
+          if (( result != 0 )); then
+            "${stack[@]}" logs --no-color --no-log-prefix --tail 150 api 2>/dev/null \
+              | python .github/scripts/smoke_diagnostics.py || echo "API evidence unavailable"
+          fi
+          exit "$result"

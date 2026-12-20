@@ -2,11 +2,31 @@
 
 [Project home](../README.md) · [Open the app](https://deeason-career.streamlit.app) · [Current status](PROJECT_STATUS.md)
 
-Follow a Python backend engineer applying for a new role: understand the fit,
-prepare a letter, check its claims, and keep the next step visible. You need an
-account, but you do not need to upload your own résumé.
+## Open the guest demo
 
-## Get the sample material
+1. Open the app and select **Request demo** beside **Sign in**. The app starts
+   with a fictional résumé and sample job postings.
+2. Select **Analyze résumé** to see its skills and experience. Pick a posting
+   and choose **Run Job Match** to see the score and skills covered. Try the
+   other posting to compare the evidence and gaps.
+3. Generate a cover letter, review any flagged claims, or generate a tailored
+   résumé that prioritizes the sample's existing experience. The guest demo
+   labels saved examples when live services are unavailable.
+4. Choose **Add to tracker**, then change the sample application stage and
+   choose **Save status**. Switch postings to add another card. Guest tracker
+   changes stay in the current demo session.
+
+When editing fictional fixtures or their scoring, run
+`PYTHONPATH=backend python .github/scripts/generate_demo_reference.py --write`
+from the repository root to refresh the bundled sample. CI checks it against
+the same fixture and keyword and structure scoring used by the backend.
+
+## Explore the saved workspace
+
+Sign in to walk through saved drafts, revisions, and persistent tracker entries
+with the fictional documents below.
+
+### Get the sample material
 
 | File | Use |
 |---|---|
@@ -17,12 +37,12 @@ These are repository evaluation fixtures, not a real person's career or an open
 vacancy. Their companies, accomplishments, and metrics are fictional. Use them
 only to explore the app; do not copy their claims into your own application.
 
-## Walk through one application
+### Walk through one application
 
 1. **Open the [Streamlit app](https://deeason-career.streamlit.app) and register.**
    If you see a sleep page, use its wake control and wait for the workspace.
    The password needs at least 12 characters, a digit, and an uppercase character
-   or symbol. The Vercel readiness page is not the demo.
+   or symbol.
 2. **Go to Resumes and upload `backend_python.txt`.** Give it a label, choose
    **Upload & Parse**, and inspect **View Analysis**. Use **Set as Active** if needed
    so this résumé is selected for the workflow. The app accepts PDF, DOCX, or TXT
@@ -46,9 +66,10 @@ only to explore the app; do not copy their claims into your own application.
 6. **Open Tracker and confirm the application entry.** Saved-letter generation
    attempts to create a wishlist item. Check its company and role, set an optional
    deadline, and save changes. If no item was created, use **Add New Application**;
-   this form also accepts notes. Existing entries currently expose status/deadline
-   updates, not company, role or note editing. Mark it applied only after submitting
-   through the employer's process.
+   this form also accepts notes. In v4.6.0, existing entries support status and
+   deadline updates. Mark it applied only after submitting through the employer's
+   process. The unreleased Tracker adds **Save details** for company, role, and
+   notes. [Unreleased changes](../CHANGELOG.md#unreleased)
 
 You should finish with fit feedback, a reviewed draft and PDF, and a tracker
 record you can return to. Model output varies; finishing the checklist matters
@@ -57,12 +78,13 @@ more than matching a particular score or generated sentence.
 ## Explore Quick Apply separately
 
 A public job URL starts research, analysis, a draft, and interview preparation.
-In the hosted demo, use the saved-letter walkthrough above for review, PDF export,
-and tracking. Some job sites block fetching. Paste the posting into Job Match
-and Cover Letter if that happens.
+Some job sites block fetching. Paste the posting into Job Match and Cover
+Letter if that happens. The unreleased import fix handles public postings
+with descriptions stored only in structured JSON-LD.
+[Unreleased changes](../CHANGELOG.md#unreleased)
 
-On a local build of the release candidate, select a résumé, enter a public job
-URL, and choose **Analyze and save draft**. Check the posting the app read and
+Select a résumé, enter a public job URL, and choose **Analyze and save draft**.
+Check the posting the app read and
 review any partial results. When the draft is saved, choose **Open saved cover
 letter** to review its claims, request a refinement, and export a PDF. Tracker
 holds a linked wishlist entry with the source URL. QA feedback may be unavailable,

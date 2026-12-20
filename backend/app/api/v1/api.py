@@ -7,6 +7,7 @@ from app.api.v1.endpoints import (
     analysis,
     auth,
     cover_letters,
+    demo,
     job_tracker,
     n8n_webhook,
     rag,
@@ -15,6 +16,7 @@ from app.api.v1.endpoints import (
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+api_router.include_router(demo.router, prefix="/demo", tags=["Demo"])
 api_router.include_router(resumes.router, prefix="/resumes", tags=["Resumes"])
 api_router.include_router(cover_letters.router, prefix="/cover-letters", tags=["Cover Letters"])
 api_router.include_router(ai_tools.router, prefix="/ai", tags=["AI Tools"])

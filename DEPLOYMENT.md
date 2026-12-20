@@ -4,9 +4,9 @@
 
 The public demo runs on **Streamlit Community Cloud + Hugging Face Spaces**, with
 Neon PostgreSQL, Upstash Redis and Qdrant Cloud. AWS is a standby reference.
-This guide describes the current checkout. The December 4 deployment from
-`e4364e7` passed and retained v4.4.3. The December 5 mirror completed before the
-combined readiness check failed. [Deployment evidence](docs/PROJECT_STATUS.md)
+The December 14, 2026 deployment of v4.6.0 from `2a666a3` verified the serving
+backend tree, Streamlit runtime, and the public guest Job Match.
+[Deployment evidence](docs/PROJECT_STATUS.md)
 
 ## Active topology
 
@@ -27,7 +27,7 @@ flowchart LR
 | API | https://deeason-careerhub.hf.space |
 | Backend source | `backend/`, synced to the Space by GitHub Actions |
 | Frontend source | `main`, entrypoint `frontend/app.py` |
-| Next.js work | `web/` is on `main` and `develop`; hosted preview is diagnostic-only by default; [scope and setup](web/README.md) |
+| Next.js work | Paused. The hosted preview serves readiness diagnostics by default. [Scope and setup](web/README.md) |
 | Workflow | [pipeline.yml](.github/workflows/pipeline.yml) |
 
 Free service plans can sleep, impose quotas or suspend resources. No uptime or
@@ -130,6 +130,7 @@ GitHub commit and backend tree ID with the deployment record.
 |---|---|
 | Website shows a sleep page | Open the website and use Streamlit's wake control; verify runtime health afterward |
 | Outer page returns 200 but app fails | Inspect Streamlit runtime status/logs; the hosting wrapper is not the application |
+| Streamlit shows an import error after a source update | Inspect the traceback in **Manage app**, reboot the app from the Cloud logs menu, then confirm the sign-in screen renders in a private window |
 | API edge fails | Inspect the Space build/runtime/logs; distinguish provider error pages from API errors |
 | API dependency is down | Inspect the named provider and configured connection; a suspended service may require console recovery |
 | API reports `SchemaRevisionMismatch` | Check the startup migration logs and compare `alembic current` with `alembic heads` from the running build before promoting the release |
@@ -141,18 +142,18 @@ Older v4.4.3 deployments omitted semantic health. The backend deployed on Decemb
 now reports it and passed inference checks, while retaining that same version number.
 A missing field is missing evidence, not proof the old model is broken.
 
-Scheduled warming still uses `--allow-missing-semantic` for legacy compatibility. This permits
-only an absent semantic field after independently confirming API version **4.4.3**,
-and reports it as unverified. A present failing semantic signal, missing datastore,
-or newer release without semantic health still fails. Release validation remains
-strict and requires semantic health when checking the expected version or source tree.
+Scheduled readiness and release validation require healthy semantic inference.
+For historical v4.4.3 diagnosis, the checker can label an absent semantic field
+as unverified after independently confirming that version. See the
+[keepalive health contract](docs/KEEPALIVE.md#health-contract).
 
 ## Monitoring and document cleanup
 
-[keepwarm.yml](.github/workflows/keepwarm.yml) configures six-hour warming and a
-separate daily **03:00 UTC** cleanup. Cleanup calls
-`POST /api/v1/admin/lifecycle/run` with the `free-prod` admin secret.
-A failed warm job and a failed cleanup job are separate incidents; inspect both.
+Keep Warm checks API readiness and runs the guest Job Match in Chromium at
+minute 17 every four hours in UTC. A separate daily **03:00 UTC** cleanup calls
+`POST /api/v1/admin/lifecycle/run` with the `free-prod` admin secret. Check
+both jobs when reviewing an incident.
+[Keep Warm workflow](.github/workflows/keepwarm.yml) · [Monitoring guide](docs/KEEPALIVE.md)
 
 Manual dispatch is read-only by default. Cleanup runs only from `main`; choose
 `run-cleanup=true` only when document deletion is intended. Cleanup passes the admin secret through an environment variable,
@@ -175,12 +176,31 @@ vectors, account records, backups and logs have separate retention concerns;
 
 Run local/CI checks from [CONTRIBUTING](CONTRIBUTING.md), build the production image,
 run the real-model evaluation, and verify the intended release version. Then run
-**Live Smoke** in Actions and exercise the browser with synthetic data: login,
+**Live Smoke** in Actions. Open Streamlit in a private window and confirm the
+sign-in screen renders. Exercise the browser with synthetic data: login,
 upload, match, generation/refinement, PDF export and tracker update.
 
-Live Smoke creates a synthetic account/documents and uses actual LLM calls. Its
-current cleanup coverage is limited; remove probe records or inspect lifecycle
-results afterward. Do not run it repeatedly as a free health ping.
+Live Smoke uses a staging model key and a disposable PostgreSQL, Redis and Qdrant
+stack. It verifies signed-in draft QA and the live public sample model routes, then
+removes the test stack. Configure `GROQ_API_KEY` in the `streamlit-staging` Actions
+environment before dispatching it. A Space secret applies only to that Space.
+The public browser monitor runs separately.
+
+The signed-in checks run first. A generated letter can be saved even if the
+reviewer is unavailable. The probe reports that case separately from missing
+or invalid scores. On failure, the workflow looks for a signed-in review
+warning and prints only its category. When a step fails, later samples remain
+untested.
+
+The staging probe waits 60 seconds before each of its three guest samples to
+reduce bursts against per-minute provider limits. This adds up to three minutes
+inside the existing ten-minute probe deadline. The probe never repeats a POST
+after a timeout or redirect. A live letter and its review are separate results. Both a
+passed and a flagged verdict confirm that review ran. A saved fallback or
+missing verdict fails the check. On failure the workflow extracts only known
+error categories from the disposable API log before cleanup. An unknown
+category leaves the provider cause unresolved. Inspect quota and provider
+status before authorizing another model run.
 
 ## AWS standby
 

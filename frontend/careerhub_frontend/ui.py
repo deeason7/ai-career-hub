@@ -10,7 +10,7 @@ import html
 import requests
 import streamlit as st
 
-from components import (
+from careerhub_frontend.components import (
     job_description_input,
     lifecycle_badge,
     loading_spinner,
@@ -278,7 +278,9 @@ def _score_hero_html(score: float, parts: list[dict], center_label: str) -> str:
     return (
         '<div class="ch-hero-score">'
         f'<div class="ch-ring" style="--target:{pct}%; --rc:{ring_color}">'
-        f'<div class="ch-ring-in">{pct}<small>{html.escape(center_label)}</small></div></div>'
+        f'<div class="ch-ring-in" aria-label="{html.escape(center_label)} {pct} out of 100">'
+        f'<span>{pct}<small style="display:inline"> / 100</small></span>'
+        f"<small>{html.escape(center_label)}</small></div></div>"
         f'<div class="ch-tracks">{"".join(rows)}</div>'
         "</div>"
     )
@@ -289,7 +291,7 @@ def score_hero(score: float, parts: list[dict], center_label: str = "score") -> 
     st.html(_score_hero_html(score, parts, center_label))
 
 
-def render_ats_score(ats: dict) -> None:
+def render_ats_score(ats: dict, *, saved: bool = False) -> None:
     """Show the scoring weights used for this result and any missing channel."""
     breakdown = ats.get("breakdown") or {}
     semantic_unavailable = breakdown.get("semantic_weight") == 0
@@ -311,7 +313,9 @@ def render_ats_score(ats: dict) -> None:
             }
         )
     score_hero(ats.get("score", 0), parts, center_label="ATS match")
-    if semantic_unavailable:
+    if semantic_unavailable and saved:
+        st.caption("The saved score uses keywords and résumé structure.")
+    elif semantic_unavailable:
         st.warning(
             "Semantic matching is temporarily unavailable. This score uses keywords and "
             "resume structure only. Run the analysis again later for the full match score; "
@@ -455,7 +459,7 @@ def error_state(resp_or_kind: requests.Response | str) -> None:
     Accepts a Response or an explicit kind string. Never collapses a 401 or a
     5xx into a generic "cold start", which is the bug this replaces.
     """
-    from api_client import detail  # lazy: keep this module import-light
+    from careerhub_frontend.api_client import detail  # lazy: keep this module import-light
 
     if isinstance(resp_or_kind, str):
         kind, resp = resp_or_kind, None
@@ -489,7 +493,7 @@ def _classify(code: int | None) -> str:
 
 def poll_task(path: str) -> tuple[int | None, dict]:
     """One tick of an async-task poll: (http_status, payload); (None, {}) on a network blip."""
-    from api_client import api, safe_json  # lazy: keep this module import-light
+    from careerhub_frontend.api_client import api, safe_json  # lazy: keep this module import-light
 
     try:
         resp = api("get", path)

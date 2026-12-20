@@ -2,10 +2,44 @@
 
 [Documentation](README.md) / Status · [Try the sample journey](DEMO.md)
 
-The last verified production deployment was `e4364e7` on December 4, 2026 (UTC).
-The latest tag remains **v4.4.3**.
+The public Streamlit app runs **v4.6.0**. Choose **Request demo** to complete
+Job Match with fictional data.
+[Release](https://github.com/deeason7/ai-career-hub/releases/tag/v4.6.0)
 
 ## Current checkpoint
+
+PR #240 released `2a666a3` from `main` on December 14, 2026. The deployment
+verified backend tree `a62545f25955abecd03a749931a70253ec85cd47`, the database
+schema, PostgreSQL, Redis, Qdrant, and MiniLM inference. An initial viewer check
+found Streamlit asleep. A manual wake restored the runtime. At 15:19 UTC, the
+production Chromium job opened **Request demo** in a fresh browser and
+completed live Job Match on its first attempt after that wake.
+[Production Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49318554252) ·
+[Public browser check](https://github.com/deeason7/ai-career-hub/actions/runs/49318554252/job/151760606439)
+
+The signed-in browser journey passed against disposable services with fixed
+model replies. The hosted signed-in walkthrough, real-model smoke on staging,
+and one week of scheduled first visits and recoveries are pending. Vercel
+promotion stays on hold. [Availability checks](KEEPALIVE.md)
+
+## Earlier checkpoints
+
+PR #237 merged into `main` on December 14, 2026 at 01:06 UTC. The deployment
+verified backend tree `8379df0c268a1f01f0820b18e78e178a176544cf`, the current
+database schema, Redis, Qdrant and MiniLM. At 01:14 UTC, the public Chromium
+check opened the guest demo and completed Job Match on its first visit. The
+signed-in journey passed in disposable browser CI with fixed model replies.
+The live model smoke and longer public availability measurement remain open.
+[Production Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49189415009) ·
+[Public browser check](https://github.com/deeason7/ai-career-hub/actions/runs/49189415009/job/151323755351)
+
+PR #232 merged into `main` on December 13, 2026. At 04:20 UTC, the
+Hugging Face API served the expected backend tree
+`54510d81e497a4a5b9a6da50a98f93fe3fc3853a`, passed the database schema check,
+and reported healthy Redis, Qdrant and MiniLM inference. The Streamlit runtime
+check passed separately. The signed-in Streamlit browser walkthrough is pending.
+[Deployment pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49065309384) ·
+[Sample walkthrough](DEMO.md)
 
 [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) merged the consolidated
 work into `main` on December 4 at 03:13 UTC. The [main deployment run](https://github.com/deeason7/ai-career-hub/actions/runs/47257615108)
@@ -28,16 +62,16 @@ On December 12, [both runtime checks passed at 05:36 UTC](https://github.com/dee
 The [21:53 UTC monitor](https://github.com/deeason7/ai-career-hub/actions/runs/49030991844)
 passed API and datastore readiness and failed the Streamlit runtime check.
 
-The merge did **not** bump the five version markers or create a new release tag.
-Both the August release and this newer deployment report `4.4.3`. Use the source
-revision and deployment run to distinguish them. Release numbering and changelog
-finalization remain follow-up work.
+The December 13 merge retained the existing version markers. The Release
+workflow found the existing `v4.4.3` tag. The December 14 v4.5.0 release adds
+its own changelog entry and version markers.
+[Release run](https://github.com/deeason7/ai-career-hub/actions/runs/49065309408)
 
 | Surface | Current evidence | What a visitor can use |
 |---|---|---|
-| [Streamlit](https://deeason-career.streamlit.app) | Reported asleep on December 4 at 20:35 UTC and failed the December 10 runtime check | Public application workspace. Use its wake control if prompted. |
-| Hugging Face API | The API and datastores passed the December 10 monitor | Backend health and application services |
-| Protected Vercel preview | Anonymous root requests redirect to Vercel sign-in; configured for read-only readiness without a distinct test API | Diagnostic preview, not a usable alternative to Streamlit |
+| [Streamlit](https://deeason-career.streamlit.app) | Public runtime and guest Job Match passed after waking the app for the v4.6.0 rollout | Guest demo and signed-in workspace. Use the wake control if prompted. |
+| Hugging Face API | December 14 checks verified the v4.6.0 backend tree, schema, and dependencies | Backend health and application services |
+| Protected Vercel preview | Work is paused. Anonymous root requests redirect to Vercel sign-in. | Readiness diagnostics |
 | Public Vercel alias | December 4 root GET still returned HTML titled `expo-app` | Old build, not the advertised Career Hub demo |
 
 ### What the Vercel JSON means
@@ -53,9 +87,11 @@ The default hosted preview restricts the proxy to readiness. A protected preview
 with a separate API is required to test applicant workflows before promotion.
 [Preview setup](../web/README.md#preview) · [Operating plan](VERCEL_IMPLEMENTATION_PLAN.md)
 
-### Local release candidate
+### Application changes in the December 13 deployment
 
-The Next.js candidate includes registration, résumé management, job match and
+The candidate merged in [PR #231](https://github.com/deeason7/ai-career-hub/pull/231).
+It adds account, résumé, scoring and tracker fixes to Streamlit. The Next.js
+workspace includes registration, résumé management, job match and
 interview feedback, saved cover letters with review, revisions and PDF export,
 and the tracker. URL-based Quick Apply saves a draft with a linked wishlist
 entry. Pasted postings use Job Match and the manual drafting flow.
@@ -67,18 +103,16 @@ while Redis is healthy. Local Node 24 build, TypeScript and 32 web tests passed.
 The Streamlit suite passed 85 tests. Local retention and refresh tests used
 isolated SQLite, vector adapters and a Redis test double.
 
-At `1c3dec1`, the Linux Pipeline passed 426 PostgreSQL-backed tests with eight
+At `e74284c`, the Linux Pipeline passed 426 PostgreSQL-backed tests with eight
 expected live-provider failures, the Streamlit suite, the hosted image audit,
 and offline model scoring. The browser run passed against disposable PostgreSQL,
 Redis and Qdrant. It used deterministic responses for generation and refinement.
-[Linux Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49049586082) ·
-[Browser workflow](https://github.com/deeason7/ai-career-hub/actions/runs/49049586138)
+[Linux Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49050278615) ·
+[Browser workflow](https://github.com/deeason7/ai-career-hub/actions/runs/49050278753)
 
-Promotion still requires a protected hosted browser run with synthetic data
-and the configured test provider. The default Vercel request
-limit is below the backend's 5 MiB file limit. Select and verify an upload path
-on the target plan before assigning the public domain.
-[Upload options](../web/README.md#résumé-upload-on-vercel)
+The deployed Streamlit workflow awaits its signed-in browser walkthrough.
+Next.js promotion is paused. Its remaining
+acceptance checks are in the [Vercel operating plan](VERCEL_IMPLEMENTATION_PLAN.md).
 
 ### Deployment baseline verification
 
@@ -200,8 +234,8 @@ with any reported measurement.
 
 ## What the evidence does not yet cover
 
-- Full hosted browser behavior after the December 4 deployment; runtime health
-  and synthetic API evidence are narrower checks.
+- The full hosted signed-in Streamlit walkthrough and one week of public
+  availability measurements for v4.6.0.
 - Preparation time saved, reduced review effort, user adoption, conversion, or hiring outcomes.
 - Human calibration of the cover-letter judge and claim-level groundedness.
 - The structure-scoring channel across varied résumé layouts; the current corpus
@@ -210,8 +244,9 @@ with any reported measurement.
   browser, including saved Quick Apply, PDF export and the résumé upload boundary.
 - Reliable persisted failure states for refinements and reconciliation of legacy
   old-text placeholders.
-- Complete tracker editing in Streamlit. Existing entries expose status/deadline
-  updates; company, role and note fields are editable through the API but not that UI.
+- Hosted verification of the new Tracker details editor and Quick Apply import
+  for postings that supply descriptions only in structured JSON-LD.
+  [Unreleased changes](../CHANGELOG.md#unreleased)
 
 The next product work should close these workflow and measurement gaps. The
 [product measurement plan](PRODUCT.md#measuring-user-value) defines how to collect
