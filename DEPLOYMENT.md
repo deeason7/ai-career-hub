@@ -182,7 +182,18 @@ upload, match, generation/refinement, PDF export and tracker update.
 Live Smoke uses a staging model key and a disposable PostgreSQL, Redis and Qdrant
 stack. It verifies signed-in draft QA and the live public sample model routes, then
 removes the test stack. Configure `GROQ_API_KEY` in the `streamlit-staging` Actions
-environment before dispatching it. The public browser monitor runs separately.
+environment before dispatching it. A Space secret applies only to that Space.
+The public browser monitor runs separately.
+
+The staging probe waits 60 seconds before each of its three guest samples to
+reduce bursts against per-minute provider limits. This adds up to three minutes
+inside the existing ten-minute probe deadline. The probe never repeats a POST
+after a timeout or redirect. A live letter and its review are separate results. Both a
+passed and a flagged verdict confirm that review ran. A saved fallback or
+missing verdict fails the check. On failure the workflow extracts only known
+error categories from the disposable API log before cleanup. An unknown
+category leaves the provider cause unresolved. Inspect quota and provider
+status before authorizing another model run.
 
 ## AWS standby
 
