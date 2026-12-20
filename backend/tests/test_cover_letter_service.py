@@ -1,13 +1,14 @@
 """Tests for the cover letter service dual-path fallback."""
 
 import uuid
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from langchain_core.runnables import RunnableLambda
 from pydantic import ValidationError
 
 from app.services import cover_letter
+from app.services.llm_schemas import CoverLetterOutput
 
 
 def test_generate_falls_back_to_ollama_on_validation_error():
@@ -35,6 +36,26 @@ def test_generate_falls_back_to_ollama_on_validation_error():
 
     assert result == sentinel
     mock_ollama.assert_called_once_with(resume_text, posting, user_id=user_id, resume_id=resume_id)
+
+
+def test_injected_model_uses_structured_generation_without_a_provider_fallback():
+    draft = CoverLetterOutput(cover_letter="A tailored letter from the supplied evidence. " * 5)
+    resume, posting = "Analyst at Helix. Built reports.", "Reporting engineer at Meridian."
+    invalid = ValidationError.from_exception_data(title="CoverLetterOutput", line_errors=[])
+    callback = Mock(side_effect=[draft, invalid])
+    with (
+        patch("app.core.config.settings") as settings,
+        patch("app.services.cover_letter._generate_via_ollama") as ollama,
+        patch("app.services.llm_client.call_structured") as default_model,
+    ):
+        settings.USE_GROQ = False
+        result = cover_letter.generate_cover_letter(resume, posting, call_model=callback)
+        assert result["cover_letter"] == draft.cover_letter
+        with pytest.raises(ValidationError):
+            cover_letter.generate_cover_letter(resume, posting, call_model=callback)
+
+    ollama.assert_not_called()
+    default_model.assert_not_called()
 
 
 @pytest.mark.parametrize("indexed", [True, False])

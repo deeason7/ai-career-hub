@@ -31,6 +31,13 @@ async def _close_task_redis():
         task_state._redis = None
 
 
+async def test_metadata_has_a_stable_api_path(client):
+    metadata = await client.get("/api/v1/meta")
+    assert metadata.status_code == 200
+    assert metadata.json() == (await client.get("/")).json()
+    assert metadata.json()["version"] == app_main.settings.VERSION
+
+
 async def test_warm_probe_reports_ok_dependencies(client):
     from app.services import embedding_service as es
 
@@ -47,6 +54,7 @@ async def test_warm_probe_reports_ok_dependencies(client):
     assert res.status_code == 200
     body = res.json()
     assert body["api"] == "ok"
+    assert body["version"] == app_main.settings.VERSION
     assert body["db"] == {"status": "ok", "detail": None}
     assert body["redis"] == {"status": "ok", "detail": None}
     assert body["vector"]["backend"] == "chroma"

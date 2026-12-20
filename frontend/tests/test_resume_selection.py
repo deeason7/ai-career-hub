@@ -4,9 +4,8 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-import components
-import ui
-from views import cover_letter, job_match
+from careerhub_frontend import components, ui
+from careerhub_frontend.views import cover_letter, job_match
 
 _RESUMES = [
     {
@@ -97,11 +96,16 @@ def test_job_match_handoff_uses_submitted_inputs(queued, app, monkeypatch):
     app.session_state["jd_input_cover_letter"] = "Older draft in this form"
     app.button.side_effect = lambda label, **kwargs: label == "🚀 Generate Cover Letter"
     draft_api = Mock(
-        side_effect=[_response(200, _RESUMES), _response(202, {"task_id": "draft", "id": "letter"})]
+        side_effect=[
+            _response(200, _RESUMES),
+            _response(200, {"state": "indexed", "chunks": 2}),
+            _response(202, {"task_id": "draft", "id": "letter"}),
+        ]
     )
     monkeypatch.setattr(cover_letter, "api", draft_api)
     with pytest.raises(_Rerun):
         cover_letter.page_cover_letter()
+    draft_api.assert_any_call("get", "/rag/resumes/first/status", timeout=8)
     draft_api.assert_called_with("post", "/cover-letters/generate", json=submitted)
     assert "cover_letter_match" not in app.session_state
 

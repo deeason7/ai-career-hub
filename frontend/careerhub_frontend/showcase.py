@@ -1,4 +1,4 @@
-"""Landing showcase — the animated product story under the sign-in card.
+"""Landing showcase and responsive styles for the public entry page.
 
 Pure HTML/CSS through st.html (scripts don't survive sanitization anyway): a
 staggered entrance on the hero, scroll-driven reveals where the browser
@@ -10,35 +10,31 @@ from __future__ import annotations
 
 import streamlit as st
 
-_SEEN_KEY = "landing_story_seen"
-
-_CSS = """
+LANDING_STYLE = """
 <style>
-  .ch-show { max-width:1020px; margin:0 auto; padding:.6rem 0 2.4rem; color:#1c1e26; }
-  .ch-hero { text-align:center; padding:2.6rem 0 1.2rem; }
-  .ch-eyebrow { letter-spacing:.16em; font-size:.76rem; font-weight:700; color:#4f46e5;
-    text-transform:uppercase; }
-  .ch-h1 { font-size:clamp(2rem, 4.6vw, 3.2rem); font-weight:800; line-height:1.07;
-    margin:.45rem 0 .9rem; }
-  .ch-grad { background:linear-gradient(92deg, #4f46e5, #9333ea);
-    -webkit-background-clip:text; background-clip:text; color:transparent; }
-  .ch-sub { max-width:640px; margin:0 auto; color:#5a6472; font-size:1.05rem;
-    line-height:1.55; }
-  .ch-hero > * { animation:ch-rise .7s ease-out both; }
-  .ch-hero > :nth-child(2) { animation-delay:.1s; }
-  .ch-hero > :nth-child(3) { animation-delay:.22s; }
-
-  .ch-feat { display:flex; gap:2.4rem; align-items:center; padding:2.1rem 0; }
+  .st-key-landing-hero { border:1px solid rgba(79,70,229,.18); border-radius:22px;
+    background:linear-gradient(120deg, rgba(79,70,229,.10), transparent 72%);
+    padding:clamp(1rem, 3vw, 2.5rem); }
+  .st-key-landing-hero h1 { font-size:clamp(2.25rem, 5vw, 3.8rem);
+    line-height:1.08; letter-spacing:-.04em; padding-top:0; }
+  .st-key-showcase-footer { align-items:center; }
+  .ch-show { max-width:1020px; margin:0 auto; padding:2.4rem 0 .6rem; }
+  .ch-show h2 { margin:0 0 .2rem; padding:0; font-size:clamp(1.7rem, 3.8vw, 2.5rem); }
+  .ch-feat { display:flex; gap:2.4rem; align-items:center; padding:1.55rem 0;
+    border-bottom:1px solid rgba(90,100,114,.22); }
   .ch-flip { flex-direction:row-reverse; }
   .ch-feat-text { flex:1 1 0; min-width:0; }
-  .ch-feat-art { flex:1 1 0; min-width:0; display:flex; justify-content:center; }
+  .ch-feat-art { flex:1 1 0; min-width:0; display:flex; justify-content:center;
+    align-items:center; flex-direction:column; gap:.45rem; color:#1c1e26; }
   .ch-kicker { letter-spacing:.14em; font-size:.7rem; font-weight:700; color:#4f46e5;
     text-transform:uppercase; }
   .ch-feat-title { font-size:1.45rem; font-weight:800; margin:.35rem 0 .55rem;
-    line-height:1.2; }
-  .ch-feat-copy { color:#5a6472; line-height:1.6; margin:0; }
+    padding:0; line-height:1.2; }
+  .ch-feat-copy { line-height:1.6; margin:0; }
+  .ch-example { font-size:.73rem; color:var(--text-color, #5a6472); }
   .ch-art-card { background:#fff; border:1px solid #e3e5ee; border-radius:16px;
-    padding:1.2rem 1.4rem; box-shadow:0 12px 32px rgba(28,30,38,.08); }
+    max-width:100%; box-sizing:border-box; padding:1.2rem 1.4rem;
+    box-shadow:0 12px 32px rgba(28,30,38,.08); }
 
   .ch-chip { display:inline-block; background:#4f46e5; color:#fff; padding:2px 9px;
     border-radius:12px; font-size:.72rem; margin:2px; }
@@ -112,10 +108,6 @@ _CSS = """
   .ch-col i { display:block; height:24px; background:#fff; border:1px solid #e3e5ee;
     border-radius:6px; margin-top:.3rem; }
 
-  .ch-cta { text-align:center; padding:2rem 0 .2rem; }
-  .ch-cta-title { font-size:1.3rem; font-weight:800; }
-  .ch-fineprint { color:#8a90a0; font-size:.8rem; margin-top:.6rem; line-height:1.5; }
-
   @keyframes ch-rise {
     from { opacity:0; transform:translateY(26px); }
     to { opacity:1; transform:none; }
@@ -126,7 +118,10 @@ _CSS = """
       animation-range:entry 5% entry 45%; }
   }
   @media (max-width:760px) {
-    .ch-feat, .ch-flip { flex-direction:column; gap:1.2rem; }
+    .st-key-landing-hero [data-testid="stHorizontalBlock"] { flex-direction:column; gap:1.25rem; }
+    .st-key-landing-hero [data-testid="stColumn"] { width:100%; }
+    .ch-feat, .ch-flip { flex-direction:column; align-items:stretch; gap:1.2rem; }
+    .ch-gauge-row { flex-wrap:wrap; justify-content:center; }
   }
   @media (prefers-reduced-motion: reduce) {
     .ch-show, .ch-show * { animation:none !important; }
@@ -218,155 +213,69 @@ def _art_agent() -> str:
 
 _FEATURES = [
     {
-        "kicker": "Resumes + retrieval",
-        "title": "Your words, structured.",
-        "copy": "Uploads are parsed into skills and experience, then embedded into a "
-        "per-user vector index. Everything generated later retrieves from your own "
-        "resume — grounding, not guesswork.",
+        "kicker": "Résumés",
+        "title": "Review your skills and experience",
+        "copy": "See the skills, roles, and projects extracted from your résumé. Cover letters use "
+        "the résumé you select as evidence.",
         "art": _ART_RESUME,
     },
     {
-        "kicker": "ATS scoring",
-        "title": "Know the number before they do.",
-        "copy": "Every posting gets a hybrid score — 50% semantic similarity, 30% "
-        "keywords, 20% structure — with a per-section breakdown, so you fix the "
-        "resume before you send it, not after the rejection.",
+        "kicker": "Job Match",
+        "title": "See how your résumé fits the role",
+        "copy": "Compare a résumé with a posting and inspect the contributions from meaning, "
+        "keywords, and résumé structure.",
         "art": _ART_ATS,
+        "example": True,
     },
     {
         "kicker": "Cover letters",
-        "title": "Drafted, then cross-examined.",
-        "copy": "One model writes; a second judges honesty and tone against your "
-        "actual resume, and low-scoring drafts regenerate before you see them. "
-        "Refine with plain-English commands, branch any version, export the PDF.",
+        "title": "Draft and review a cover letter",
+        "copy": "Review how the letter uses your experience, refine it, and save the version "
+        "you want to send as a PDF.",
         "art": _ART_LETTER,
+        "example": True,
     },
     {
-        "kicker": "Skill gap + interview prep",
-        "title": "See the gap. Close it.",
-        "copy": "Missing skills ranked by how much the posting cares, each with a "
-        "concrete way to close it — plus the interview questions this job "
-        "description is likely to produce.",
+        "kicker": "Skill Gap and Interview Prep",
+        "title": "Prepare for the requirements in the posting",
+        "copy": "Review qualifications to build or verify and practice interview questions "
+        "tied to the role.",
         "art": _ART_GAP,
     },
     {
-        "kicker": "Quick Apply agent",
-        "title": "One URL in. Application kit out.",
-        "copy": "A seven-step agent scrapes the posting, researches the company, "
-        "scores the match, maps the gaps, writes the letter, and preps questions — "
-        "with live progress and honest partial results if a step fails.",
+        "kicker": "Quick Apply",
+        "title": "Start with a job posting link",
+        "copy": "Import a posting, compare the role with your résumé, and prepare a draft and "
+        "interview questions in one workflow.",
         "art": _art_agent(),
     },
     {
         "kicker": "Tracker",
-        "title": "The pipeline, not a spreadsheet.",
-        "copy": "Wishlist → applied → interview → offer: every application sits at "
-        "exactly one stage, generated letters auto-file themselves as wishlist "
-        "entries, and Home shows the whole funnel.",
+        "title": "Keep track of each application",
+        "copy": "See which roles are on your wishlist, submitted, in interviews, or at offer "
+        "stage. Update the status as you hear back.",
         "art": _ART_BOARD,
     },
 ]
 
-_HERO = (
-    '<div class="ch-hero">'
-    '<div class="ch-eyebrow">What&#8217;s inside</div>'
-    '<div class="ch-h1">The job hunt,<br><span class="ch-grad">engineered.</span></div>'
-    '<p class="ch-sub">Score your resume against any posting, send cover letters that '
-    "pass an honesty check, and let a seven-step agent build the whole application "
-    "kit from a single job URL.</p>"
-    "</div>"
-)
-
-_FINEPRINT = (
-    '<p class="ch-fineprint">AI-generated content can be wrong — review everything '
-    "before you send it. Review document retention and deletion limits before uploading personal information. "
-    "Details in 📜 Legal &amp; Info after you sign in.</p>"
-)
-
-_CTA = (
-    '<div class="ch-cta ch-reveal">'
-    '<div class="ch-cta-title">Ready? Create your free account in the form above ↑</div>'
-    f"{_FINEPRINT}</div>"
-)
-
-# Inside the overlay the sign-in form is *behind* the story, so the CTA is a
-# second close trigger (same checkbox as the ✕ pill).
-_CTA_OVERLAY = (
-    '<div class="ch-cta">'
-    '<label class="ch-cta-close" for="ch-dismiss">Create your free account →</label>'
-    f"{_FINEPRINT}</div>"
-)
-
-# The overlay closes without JavaScript (st.html strips scripts): a hidden
-# checkbox flips display:none on its sibling when either label is clicked.
-_OVERLAY_CSS = """
-<style>
-  .ch-dismiss { display:none; }
-  .ch-dismiss:checked + .ch-overlay { display:none; }
-  .ch-overlay { position:fixed; inset:0; z-index:999999; background:#ffffff;
-    overflow-y:auto; overscroll-behavior:contain; padding:0 1.2rem 2rem;
-    animation:ch-fade .45s ease-out both; }
-  .ch-overlay .ch-show { padding-top:3.2rem; }
-  .ch-close { position:fixed; top:1rem; right:1.2rem; z-index:2; background:#fff;
-    border:1px solid #e3e5ee; border-radius:999px; padding:.45rem 1rem;
-    font-size:.85rem; font-weight:600; color:#3b3f4d; cursor:pointer;
-    box-shadow:0 4px 16px rgba(28,30,38,.08); }
-  .ch-close:hover { border-color:#4f46e5; color:#4f46e5; }
-  .ch-cta-close { display:inline-block; background:#4f46e5; color:#fff;
-    font-weight:700; padding:.7rem 1.5rem; border-radius:999px; cursor:pointer; }
-  .ch-cta-close:hover { background:#4338ca; }
-  @keyframes ch-fade { from { opacity:0; } to { opacity:1; } }
-  @media (prefers-reduced-motion: reduce) { .ch-overlay { animation:none; } }
-</style>
-"""
-
 
 def _feature_section(i: int, feat: dict) -> str:
     flip = " ch-flip" if i % 2 else ""
+    example = '<span class="ch-example">Example result</span>' if feat.get("example") else ""
     return (
         f'<section class="ch-feat{flip} ch-reveal">'
         f'<div class="ch-feat-text"><div class="ch-kicker">{feat["kicker"]}</div>'
-        f'<div class="ch-feat-title">{feat["title"]}</div>'
+        f'<h3 class="ch-feat-title">{feat["title"]}</h3>'
         f'<p class="ch-feat-copy">{feat["copy"]}</p></div>'
-        f'<div class="ch-feat-art">{feat["art"]}</div>'
+        f'<div class="ch-feat-art"><div aria-hidden="true">{feat["art"]}</div>{example}</div>'
         "</section>"
     )
 
 
-def _story_html(cta: str) -> str:
-    sections = "".join(_feature_section(i, f) for i, f in enumerate(_FEATURES))
-    return f'<div class="ch-show">{_HERO}{sections}{cta}</div>'
-
-
-def _page_html() -> str:
-    return f"{_CSS}{_story_html(_CTA)}"
-
-
-def _overlay_html() -> str:
-    return (
-        f"{_CSS}{_OVERLAY_CSS}"
-        '<input class="ch-dismiss" id="ch-dismiss" type="checkbox">'
-        '<div class="ch-overlay">'
-        '<label class="ch-close" for="ch-dismiss">✕ Skip to sign in</label>'
-        f"{_story_html(_CTA_OVERLAY)}"
-        "</div>"
-    )
-
-
 def render() -> None:
-    """The inline story — auth.py mounts this under the login/register tabs."""
-    st.html(_page_html())
-
-
-def render_overlay() -> None:
-    """First arrival only: the story as a full-screen, closeable overlay.
-
-    Closing is client-side CSS, invisible to the server — so the overlay
-    renders exactly once per session, and every rerun after that (a failed
-    login, a tab dance) falls back to the inline story instead of re-blocking
-    the form.
-    """
-    if st.session_state.get(_SEEN_KEY):
-        return
-    st.session_state[_SEEN_KEY] = True
-    st.html(_overlay_html())
+    """Show the product walkthrough below the first-screen actions."""
+    sections = "".join(_feature_section(i, f) for i, f in enumerate(_FEATURES))
+    st.html(
+        f'<section class="ch-show" aria-labelledby="showcase-title">'
+        f'<h2 id="showcase-title">What’s inside</h2>{sections}</section>'
+    )

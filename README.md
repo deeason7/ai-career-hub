@@ -15,8 +15,8 @@ keep the application on your radar—all in one workspace.
 [![Pipeline](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml/badge.svg?branch=main)](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-*A working portfolio demo. Create an account to explore it; hosted services may
-need time to wake up. The sample walkthrough uses fictional experience.*
+*Try the guest demo with fictional data or sign in to save your work. Hosted
+services may need time to wake up.*
 
 ## Less starting over, more informed preparation
 
@@ -37,6 +37,12 @@ savings and hiring improvements have not yet been measured.
 
 ## Try your first application
 
+Open the app and choose **Request demo** to analyze a fictional résumé, compare
+sample postings, and try letter generation or résumé tailoring without an account.
+Choose **Sign in** for the saved workspace. [Open Career Hub](https://deeason-career.streamlit.app)
+
+### Saved workspace
+
 1. **[Open Career Hub](https://deeason-career.streamlit.app)** and register. If
    Streamlit shows a sleep page, use its wake button and wait for the workspace.
 2. **Upload a résumé in Resumes.** Try the [fictional Python résumé](backend/evals/datasets/resumes/backend_python.txt)
@@ -52,40 +58,39 @@ The [guided demo](docs/DEMO.md) includes downloads, a refinement prompt, expecte
 results, and recovery tips. You can explore without uploading your own résumé.
 
 Quick Apply starts research, fit analysis, drafting, and interview preparation
-from a public job URL. For the hosted demo, use the steps above to review, export,
-and track a saved letter. The local release candidate adds an **Analyze and save
-draft** action that creates a saved cover letter and a linked wishlist entry.
-The pasted-posting workflow remains available if a job site blocks fetching.
+from a public job URL. **Analyze and save draft** creates a saved cover letter
+and a linked wishlist entry. Use the pasted-posting workflow if a job site
+blocks fetching.
 [Quick Apply walkthrough](docs/DEMO.md#explore-quick-apply-separately)
 
 ## What works today
 
-**Availability checked December 4, 2026:** deployment and morning runtime checks
-passed. At 20:35 UTC, the API passed again but Streamlit was asleep. You may need
-to use its wake button before trying the demo. [Dated evidence and limits](docs/PROJECT_STATUS.md)
+The December 14, 2026 deployment of **v4.6.0** passed API readiness, Streamlit
+runtime, and the public guest Job Match check after Streamlit woke. A complete
+hosted signed-in walkthrough and the current real-model smoke are pending. If
+you see a sleep screen, use its wake button.
+[Deployment evidence](docs/PROJECT_STATUS.md) · [Sample walkthrough](docs/DEMO.md)
 
 | Surface | What to expect |
 |---|---|
 | **Streamlit app** | The public product demo linked above; try the application workflows here. |
 | **FastAPI on Hugging Face** | The shared backend. Health endpoints return diagnostic JSON, not an application screen. |
-| **Next.js / Vercel work** | The candidate includes registration, résumés, analysis, letters and the tracker. The default hosted preview serves diagnostics. Hosted workflow verification is pending. [Preview guide](web/README.md) |
+| **Next.js / Vercel work** | Paused while verification focuses on the public Streamlit demo. [Preview guide](web/README.md) |
 
-The latest tagged release is **v4.4.3**. Later changes reached `main` and the API
-through [PR #224](https://github.com/deeason7/ai-career-hub/pull/224) without a new
-version number. The [status page](docs/PROJECT_STATUS.md) records the source revision
-and deployment evidence rather than relying on that label alone.
+[v4.6.0 release](https://github.com/deeason7/ai-career-hub/releases/tag/v4.6.0) ·
+[Deployment pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49318554252)
 
 ## Evidence behind the project
 
 - **A saved-application API journey:** synthetic upload → match → saved letter →
-  refinement → PDF → tracker succeeded on October 26. A full hosted browser
-  walkthrough after the latest deployment is still pending.
+  refinement → PDF → tracker succeeded on October 26. The v4.6.0 browser CI
+  exercised the signed-in workflow with fixed model replies.
 - **Scoring checked against a real model:** seven quality gates passed across
   20 synthetic résumé/job pairs in the December 4 hosted-image build. Irrelevant
   posting boilerplate caused **0 points of drift**, versus 3.5 before the fix.
 - **Regression and isolation coverage:** 372 backend, 63 Streamlit, and 73
-  maintenance checks passed on the deployed source; eight live-provider tests were
-  expected failures. Separate Next.js checks exercised two-account tracker
+  maintenance checks passed at the December 4 checkpoint. Eight live-provider tests
+  were expected failures. Separate Next.js checks exercised two-account tracker
   isolation and session renewal against disposable services.
 
 These are engineering results, not adoption or hiring statistics. The
@@ -167,11 +172,11 @@ expiring a record does not yet erase all derived vectors. Read the
 The complete history is in [CHANGELOG.md](CHANGELOG.md). Changes deployed after
 the latest tag are identified there and in the status page.
 
-### v4.4.3 — Scoring quality and evaluation
+### v4.6.0 — Streamlit demo and Job Match polish
 
-- Semantic and keyword scoring use the same job text after removing employer boilerplate.
-- Seven scoring gates exercise 20 labeled pairs. Later deployment work adds a
-  standalone model bundle and verifies inference without network access.
+- Explore a complete fictional application with the restored Streamlit showcase, realistic postings and a guest tracker.
+- Review ranked qualification evidence in Job Match and retry optional model steps without losing the score.
+- Use saved demo results during a rollout gap and verify live matching through the public browser check.
 
 ## License
 

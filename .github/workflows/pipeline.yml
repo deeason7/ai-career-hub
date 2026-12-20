@@ -96,6 +96,11 @@ jobs:
       - name: Check documentation
         run: python .github/scripts/check_docs.py
 
+      - name: Check the bundled demo fixture
+        env:
+          PYTHONPATH: backend
+        run: python .github/scripts/generate_demo_reference.py
+
       - name: Test maintenance scripts
         run: python -m unittest discover -s .github/scripts/tests -v
 
@@ -112,8 +117,8 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: pytest tests/ -v --tb=short
 
-  frontend-ci:
-    name: Frontend tests
+  frontend-unit:
+    name: Frontend unit tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -149,6 +154,27 @@ jobs:
         env:
           API_URL: http://localhost:8000/api/v1
         run: python -m pytest tests/ -v --tb=short
+
+  streamlit-browser-ci:
+    name: Streamlit browser tests
+    uses: ./.github/workflows/streamlit-browser.yml
+    with:
+      local_stack: true
+
+  frontend-ci:
+    name: Frontend tests
+    needs: [frontend-unit, streamlit-browser-ci]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Require both frontend checks
+        env:
+          UNIT_RESULT: ${{ needs.frontend-unit.result }}
+          BROWSER_RESULT: ${{ needs.streamlit-browser-ci.result }}
+        run: |
+          printf 'Frontend unit tests: %s\nStreamlit browser tests: %s\n' "$UNIT_RESULT" "$BROWSER_RESULT"
+          test "$UNIT_RESULT" = success && test "$BROWSER_RESULT" = success
 
   # AWS target — armed only while the AWS_DEPLOY_ENABLED repo variable is
   # 'true'. Clearing it puts the AWS environment in standby: the workflow,
@@ -387,20 +413,47 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the Hugging Face client
-        run: pip install "huggingface_hub>=0.25" requests
-
-      - name: Mirror backend/ to the Space
-        id: mirror-backend
+      - name: Compare the serving backend with this release
+        id: backend-source
         env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_SPACE: ${{ vars.HF_SPACE || 'Deeason/careerhub' }}
+          API_BASE: ${{ vars.FREE_API_BASE || 'https://deeason-careerhub.hf.space' }}
         shell: bash
         run: |
           source_tree=$(git rev-parse HEAD:backend)
+          printf 'source-tree=%s\n' "$source_tree" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" != 'workflow_dispatch' ]]; then
+            ready=true
+            report=$(python .github/scripts/readiness.py --api-base "$API_BASE" \
+              --expected-source-tree "$source_tree" --require-redis --attempts 1 --request-timeout 12) \
+              || ready=false
+            printf '%s\n' "$report"
+            if [[ $(jq -r '.checks.api.source_tree // empty' <<< "$report") == "$source_tree" ]]; then
+              printf 'mirror=false\n' >> "$GITHUB_OUTPUT"
+              echo 'The Space is serving the expected backend tree.'
+              if [[ "$ready" != 'true' ]]; then
+                python .github/scripts/readiness.py --api-base "$API_BASE" \
+                  --expected-source-tree "$source_tree" --require-redis
+              fi
+              exit 0
+            fi
+          fi
+          printf 'mirror=true\n' >> "$GITHUB_OUTPUT"
+
+      - name: Install the Hugging Face client
+        if: steps.backend-source.outputs.mirror == 'true'
+        run: pip install "huggingface_hub>=0.25" requests
+
+      - name: Mirror backend/ to the Space
+        if: steps.backend-source.outputs.mirror == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE || 'Deeason/careerhub' }}
+          SOURCE_TREE: ${{ steps.backend-source.outputs.source-tree }}
+        shell: bash
+        run: |
           staged_backend=$(mktemp -d "$RUNNER_TEMP/hf-backend.XXXXXX")
-          git archive "$source_tree" | tar -xf - -C "$staged_backend"
-          printf '%s\n' "$source_tree" > "$staged_backend/SOURCE_TREE"
+          git archive "$SOURCE_TREE" | tar -xf - -C "$staged_backend"
+          printf '%s\n' "$SOURCE_TREE" > "$staged_backend/SOURCE_TREE"
 
           python - "$staged_backend" <<'PY'
           import os
@@ -419,14 +472,14 @@ jobs:
           )
           print(f"Synced backend/ -> {os.environ['HF_SPACE']}")
           PY
-          printf 'source-tree=%s\n' "$source_tree" >> "$GITHUB_OUTPUT"
 
       - name: Wait for the Space rebuild and verify API readiness
+        if: steps.backend-source.outputs.mirror == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_SPACE: ${{ vars.HF_SPACE || 'Deeason/careerhub' }}
           API_BASE: ${{ vars.FREE_API_BASE || 'https://deeason-careerhub.hf.space' }}
-          EXPECTED_SOURCE_TREE: ${{ steps.mirror-backend.outputs.source-tree }}
+          EXPECTED_SOURCE_TREE: ${{ steps.backend-source.outputs.source-tree }}
         run: |
           python - <<'PY'
           import os
@@ -518,3 +571,16 @@ jobs:
         run: |
           timeout 150s python .github/scripts/readiness.py \
             --frontend-url "$FRONTEND_URL" --request-timeout 15 --retry-delay 15
+
+  streamlit-browser-public:
+    name: Check public Streamlit browser
+    needs: deploy-free
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      vars.FREE_DEPLOY_ENABLED == 'true'
+    uses: ./.github/workflows/streamlit-browser.yml
+    with:
+      url: ${{ vars.FREE_FRONTEND_URL || 'https://deeason-career.streamlit.app' }}
+      require_demo: true
+      allow_recovery: true

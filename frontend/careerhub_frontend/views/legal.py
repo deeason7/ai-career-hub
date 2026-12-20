@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from ui import page_header
+from careerhub_frontend.ui import page_header
 
 
 def page_legal() -> None:

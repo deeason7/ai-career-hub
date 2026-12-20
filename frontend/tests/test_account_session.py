@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from session import bind_account, end_session, start_session
+from careerhub_frontend.session import bind_account, end_session, start_session
 
 
 @pytest.fixture
@@ -78,7 +78,7 @@ def test_rejected_session_reruns_before_returning_to_the_workspace(monkeypatch, 
     import requests
     import streamlit as st
 
-    from api_client import api
+    from careerhub_frontend.api_client import api
 
     rejected = requests.Response()
     rejected.status_code = 401
@@ -103,7 +103,7 @@ def test_refresh_outage_preserves_workspace(monkeypatch, workspace):
     import requests
     import streamlit as st
 
-    from api_client import api
+    from careerhub_frontend.api_client import api
 
     expected = workspace.copy()
     rejected, unavailable = requests.Response(), requests.Response()
