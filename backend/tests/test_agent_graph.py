@@ -1,8 +1,10 @@
 """Tests for the agentic workflow graph, tool wrappers, and analyze endpoint."""
 
+import json
 import uuid
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 # --- Tool wrapper tests ---
@@ -197,17 +199,21 @@ class TestAgentGraph:
         graph = build_agent_graph()
         assert graph is not None
 
-    def test_full_run_with_mocked_tools(self):
+    def test_full_run_with_structured_job_posting(self):
         from app.services.agent_graph import run_agent
 
         resume_id = uuid.uuid4()
-        mock_jd = "We need a Python developer at TestCo for an ML Engineer role..."
-        mock_scrape = {
-            "job_description": mock_jd,
-            "steps_completed": [
-                {"name": "scrape_job", "status": "success", "duration_ms": 100, "detail": "ok"}
-            ],
+        description = "Build and operate Python services for the ML engineering team at TestCo."
+        posting = {
+            "@type": "JobPosting",
+            "title": "ML Engineer",
+            "hiringOrganization": {"name": "TestCo"},
+            "description": description,
         }
+        response = httpx.Response(
+            200, text=f'<script type="application/ld+json">{json.dumps(posting)}</script>'
+        )
+        expected_posting = f"Job Title: ML Engineer\n\nCompany: TestCo\n\n{description}"
         mock_extract = {
             "job_metadata": {"company": "TestCo", "role": "ML Engineer"},
             "steps_completed": [
@@ -266,7 +272,7 @@ class TestAgentGraph:
         }
 
         with (
-            patch("app.services.agent_graph.tool_scrape_job", return_value=mock_scrape),
+            patch("app.services.job_scraper._get_validated", AsyncMock(return_value=response)),
             patch("app.services.agent_graph.tool_extract_metadata", return_value=mock_extract),
             patch("app.services.agent_graph.tool_search_company", return_value=mock_search),
             patch("app.services.agent_graph.tool_score_ats", return_value=mock_ats),
@@ -285,6 +291,8 @@ class TestAgentGraph:
             )
 
         assert write_cover_letter.call_args.args[0]["resume_id"] == resume_id
+        assert write_cover_letter.call_args.args[0]["job_description"] == expected_posting
+        assert result["full_results"]["job_description"] == expected_posting
         assert result["status"] == "completed"
         assert len(result["steps"]) == 7
         assert result["summary"]["company"] == "TestCo"

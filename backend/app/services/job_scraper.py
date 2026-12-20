@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import socket
+from collections.abc import Iterator
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -27,37 +28,64 @@ _HEADERS = {
 _TIMEOUT = 10.0  # seconds
 _ALLOWED_SCHEMES = ("http", "https")
 _MAX_REDIRECTS = 5
+_MIN_DESCRIPTION_LENGTH = 50
+_JOB_POSTING_TYPES = (
+    "JobPosting",
+    "jobPosting",
+    "https://schema.org/JobPosting",
+    "http://schema.org/JobPosting",
+)
 
 
 class JobFetchError(Exception):
     """Raised when the job page cannot be fetched or parsed."""
 
 
+def _json_ld_items(data: object) -> Iterator[dict[str, object]]:
+    """Read JSON-LD objects in document order, including arrays and graphs."""
+    pending = [data]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, list):
+            pending.extend(reversed(item))
+        elif isinstance(item, dict):
+            yield item
+            if "@graph" in item:
+                pending.append(item["@graph"])
+
+
 def _extract_json_ld(soup: BeautifulSoup) -> str | None:
-    """Extract job description from JSON-LD structured data (most reliable)."""
+    """Extract the first usable JobPosting description from structured data."""
     for tag in soup.find_all("script", type="application/ld+json"):
         try:
             data = json.loads(tag.string or "")
-            items = data if isinstance(data, list) else [data]
-            for item in items:
-                if item.get("@type") in ("JobPosting", "jobPosting"):
-                    desc = item.get("description", "")
-                    title = item.get("title", "")
-                    company = ""
-                    if isinstance(item.get("hiringOrganization"), dict):
-                        company = item["hiringOrganization"].get("name", "")
-                    parts = []
-                    if title:
-                        parts.append(f"Job Title: {title}")
-                    if company:
-                        parts.append(f"Company: {company}")
-                    if desc:
-                        clean = BeautifulSoup(desc, "html.parser").get_text(separator="\n")
-                        parts.append(clean)
-                    if parts:
-                        return "\n\n".join(parts)
-        except (json.JSONDecodeError, AttributeError):
+        except (json.JSONDecodeError, RecursionError):
             continue
+
+        for item in _json_ld_items(data):
+            types = item.get("@type")
+            if not isinstance(types, list):
+                types = [types]
+            if not any(posting_type in _JOB_POSTING_TYPES for posting_type in types):
+                continue
+
+            description = item.get("description")
+            if not isinstance(description, str):
+                continue
+            clean = BeautifulSoup(description, "html.parser").get_text(separator="\n", strip=True)
+            if len(clean) < _MIN_DESCRIPTION_LENGTH:
+                continue
+
+            title = item.get("title")
+            organization = item.get("hiringOrganization")
+            company = organization.get("name") if isinstance(organization, dict) else None
+            parts = []
+            if isinstance(title, str) and title.strip():
+                parts.append(f"Job Title: {title.strip()}")
+            if isinstance(company, str) and company.strip():
+                parts.append(f"Company: {company.strip()}")
+            parts.append(clean)
+            return "\n\n".join(parts)
     return None
 
 
@@ -71,14 +99,9 @@ def _extract_meta_description(soup: BeautifulSoup) -> str | None:
     return None
 
 
-def _extract_linkedin(soup: BeautifulSoup, html: str) -> str | None:
-    """LinkedIn-specific extraction — tries JSON-LD then decorated sections."""
-    # 1. Try JSON-LD
-    result = _extract_json_ld(soup)
-    if result:
-        return result
-
-    # 2. LinkedIn embeds job data in a <code> block as JSON
+def _extract_linkedin(soup: BeautifulSoup) -> str | None:
+    """Extract the description from LinkedIn's page when JSON-LD is unavailable."""
+    # LinkedIn embeds job data in a <code> block as JSON.
     for code_tag in soup.find_all("code"):
         text = code_tag.get_text()
         if "jobDescription" in text or "description" in text:
@@ -87,7 +110,7 @@ def _extract_linkedin(soup: BeautifulSoup, html: str) -> str | None:
             if len(clean) > 200:
                 return clean[:8000]
 
-    # 3. Last resort: main content divs
+    # Last resort: main content divs.
     selectors = [
         "div.description__text",
         "div.show-more-less-html__markup",
@@ -168,7 +191,7 @@ async def fetch_job_description(url: str) -> dict:
         {
             "success": bool,
             "job_description": str,   # extracted text (may be partial)
-            "source": str,            # "json_ld" | "meta" | "html" | "error"
+            "source": str,            # "json_ld" | "linkedin" | "meta" | "html"
             "warning": str | None,    # set if result may be incomplete
         }
     """
@@ -200,13 +223,14 @@ async def fetch_job_description(url: str) -> dict:
 
     soup = BeautifulSoup(resp.text, "html.parser")
     warning = None
+    text = _extract_json_ld(soup)
 
-    # Remove noise
+    # Remove noise from the HTML used for fallback extraction.
     for tag in soup(["script", "style", "nav", "footer", "header"]):
         tag.decompose()
 
     if _is_linkedin_url(url):
-        text = _extract_linkedin(soup, resp.text)
+        text = text or _extract_linkedin(soup)
         source = "linkedin"
         if not text:
             # LinkedIn likely requires login — return meta desc as partial
@@ -218,7 +242,6 @@ async def fetch_job_description(url: str) -> dict:
             )
     else:
         # Generic: JSON-LD → meta → body paragraphs
-        text = _extract_json_ld(soup)
         source = "json_ld"
         if not text:
             text = _extract_meta_description(soup)
@@ -230,7 +253,7 @@ async def fetch_job_description(url: str) -> dict:
             text = "\n\n".join(big[:30]) if big else None
             source = "html"
 
-    if not text or len(text.strip()) < 50:
+    if not text or len(text.strip()) < _MIN_DESCRIPTION_LENGTH:
         raise JobFetchError(
             "Could not extract job description from this URL. Please paste the text manually."
         )
