@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Edit the company, role, and notes on an existing application in Streamlit Tracker.
+
+### Fixed
+- Import public job postings whose description appears only in structured JSON-LD.
+
 ## [4.6.0] - 2026-12-14
 
 ### Changed

@@ -75,6 +75,37 @@ def _save_change(method: str, path: str, expected: int, message: str, **kwargs) 
     return False
 
 
+def _edit_details(app: dict) -> None:
+    # A refreshed record starts with the saved values, even when Streamlit has
+    # kept the form widgets across reruns.
+    notes_before = app.get("notes") or ""
+    with st.form(f"job_details_{app['id']}_{app.get('updated_at', '')}"):
+        st.subheader("Application details")
+        company = st.text_input("Company", value=app["company"], max_chars=255).strip()
+        role = st.text_input("Role / Title", value=app["role"], max_chars=255).strip()
+        notes = st.text_area("Notes", value=notes_before, height=80)
+        if not st.form_submit_button("Save details"):
+            return
+
+        patch = {
+            field: value
+            for field, value in (("company", company), ("role", role))
+            if value != app[field].strip()
+        }
+        if "" in patch.values():
+            show_error("Enter a company and role before saving.")
+            return
+        if notes != notes_before:
+            patch["notes"] = notes if notes.strip() else None
+        if not patch:
+            st.caption("No changes to save.")
+        elif _save_change(
+            "patch", f"/jobs/{app['id']}", 200, "Could not save details.", json=patch
+        ):
+            st.toast("Application details saved.")
+            st.rerun()
+
+
 def page_job_tracker() -> None:
     page_header("📊", "Tracker")
 
@@ -192,8 +223,7 @@ def page_job_tracker() -> None:
                     if st.button("✉️ View cover letter", key=f"view_cl_{app['id']}"):
                         st.session_state["active_cl_id"] = app["cover_letter_id"]
                         nav_to("cover_letter")
-                if app.get("notes"):
-                    st.markdown(f"**Notes:** {app['notes']}")
+                _edit_details(app)
                 next_st = _next_status(app["status"])
                 if next_st and app["status"] != "rejected":
                     next_label = (

@@ -85,6 +85,67 @@ def test_tracker_clear_deadline_sends_only_null_deadline(monkeypatch):
     assert not any(button.key == "clear_deadline_job" for button in app.button)
 
 
+def test_tracker_saves_only_changed_details_and_can_clear_notes(monkeypatch):
+    row = {
+        "id": "job",
+        "company": "Example",
+        "role": "Engineer",
+        "status": "wishlist",
+        "deadline": "2027-01-15",
+        "notes": "Initial notes",
+        "updated_at": "2026-12-14T00:00:00+00:00",
+    }
+    patches = []
+
+    def tracker_api(method, path, **kwargs):
+        if method == "patch":
+            assert path == "/jobs/job"
+            patches.append(kwargs["json"])
+            row.update(kwargs["json"])
+            row["updated_at"] = f"2026-12-14T00:00:0{len(patches)}+00:00"
+            return _response(200, row)
+        if path == "/jobs/stats":
+            return _response(200, {"total": 1, "by_status": {"wishlist": 1}})
+        return _response(200, [row])
+
+    monkeypatch.setattr(job_tracker, "api", tracker_api)
+    app = _tracker()
+    next(field for field in app.text_input if field.value == "Example").set_value(" Northwind ")
+    next(field for field in app.text_input if field.value == "Engineer").set_value(" Analyst ")
+    next(field for field in app.text_area if field.value == "Initial notes").set_value("New notes")
+    next(button for button in app.button if button.label == "Save details").click().run()
+
+    assert not app.exception
+    assert patches == [{"company": "Northwind", "role": "Analyst", "notes": "New notes"}]
+    assert any("Northwind" in card.label and "Analyst" in card.label for card in app.expander)
+
+    next(field for field in app.text_area if field.value == "New notes").set_value("  ")
+    next(button for button in app.button if button.label == "Save details").click().run()
+
+    assert not app.exception
+    assert patches[-1] == {"notes": None}
+    assert row["deadline"] == "2027-01-15"
+    assert row["status"] == "wishlist"
+
+
+def test_tracker_rejects_blank_company_without_sending_patch(monkeypatch):
+    row = {"id": "job", "company": "Example", "role": "Engineer", "status": "wishlist"}
+
+    def tracker_api(method, path, **kwargs):
+        assert method == "get"
+        if path == "/jobs/stats":
+            return _response(200, {"total": 1, "by_status": {"wishlist": 1}})
+        return _response(200, [row])
+
+    monkeypatch.setattr(job_tracker, "api", tracker_api)
+    app = _tracker()
+    next(field for field in app.text_input if field.value == "Example").set_value("   ")
+    next(button for button in app.button if button.label == "Save details").click().run()
+
+    assert not app.exception
+    assert any("Enter a company and role before saving." in error.value for error in app.error)
+
+
 @pytest.mark.parametrize("transport_error", [False, True])
 def test_tracker_read_failure_is_retryable_without_empty_state(monkeypatch, transport_error):
     def tracker_api(method, path, **kwargs):

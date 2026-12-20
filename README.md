@@ -15,8 +15,8 @@ keep the application on your radar—all in one workspace.
 [![Pipeline](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml/badge.svg?branch=main)](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-*A working portfolio demo. Create an account to explore it; hosted services may
-need time to wake up. The sample walkthrough uses fictional experience.*
+*Try the guest demo with fictional data or sign in to save your work. Hosted
+services may need time to wake up.*
 
 ## Less starting over, more informed preparation
 
@@ -65,10 +65,11 @@ blocks fetching.
 
 ## What works today
 
-The December 13, 2026 deployment passed the API and Streamlit runtime checks.
-The signed-in browser walkthrough is pending. If the demo opens to a sleep
-screen, use its wake button. The sample walkthrough has fictional inputs you
-can use while the app starts. [Deployment evidence](docs/PROJECT_STATUS.md) · [Sample walkthrough](docs/DEMO.md)
+The December 14, 2026 deployment of **v4.6.0** passed API readiness, Streamlit
+runtime, and the public guest Job Match check after Streamlit woke. A complete
+hosted signed-in walkthrough and the current real-model smoke are pending. If
+you see a sleep screen, use its wake button.
+[Deployment evidence](docs/PROJECT_STATUS.md) · [Sample walkthrough](docs/DEMO.md)
 
 | Surface | What to expect |
 |---|---|
@@ -76,21 +77,20 @@ can use while the app starts. [Deployment evidence](docs/PROJECT_STATUS.md) · [
 | **FastAPI on Hugging Face** | The shared backend. Health endpoints return diagnostic JSON, not an application screen. |
 | **Next.js / Vercel work** | Paused while verification focuses on the public Streamlit demo. [Preview guide](web/README.md) |
 
-The latest tagged release is **v4.4.3**. The API deployed from `c5ade8a` after
-PR #232 merged and retains that version. [PR #232](https://github.com/deeason7/ai-career-hub/pull/232) ·
-[Deployment pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49065309384)
+[v4.6.0 release](https://github.com/deeason7/ai-career-hub/releases/tag/v4.6.0) ·
+[Deployment pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49318554252)
 
 ## Evidence behind the project
 
 - **A saved-application API journey:** synthetic upload → match → saved letter →
-  refinement → PDF → tracker succeeded on October 26. A full hosted browser
-  walkthrough after the latest deployment is still pending.
+  refinement → PDF → tracker succeeded on October 26. The v4.6.0 browser CI
+  exercised the signed-in workflow with fixed model replies.
 - **Scoring checked against a real model:** seven quality gates passed across
   20 synthetic résumé/job pairs in the December 4 hosted-image build. Irrelevant
   posting boilerplate caused **0 points of drift**, versus 3.5 before the fix.
 - **Regression and isolation coverage:** 372 backend, 63 Streamlit, and 73
-  maintenance checks passed on the deployed source; eight live-provider tests were
-  expected failures. Separate Next.js checks exercised two-account tracker
+  maintenance checks passed at the December 4 checkpoint. Eight live-provider tests
+  were expected failures. Separate Next.js checks exercised two-account tracker
   isolation and session renewal against disposable services.
 
 These are engineering results, not adoption or hiring statistics. The

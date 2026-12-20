@@ -66,9 +66,10 @@ only to explore the app; do not copy their claims into your own application.
 6. **Open Tracker and confirm the application entry.** Saved-letter generation
    attempts to create a wishlist item. Check its company and role, set an optional
    deadline, and save changes. If no item was created, use **Add New Application**;
-   this form also accepts notes. Existing entries currently expose status/deadline
-   updates, not company, role or note editing. Mark it applied only after submitting
-   through the employer's process.
+   this form also accepts notes. In v4.6.0, existing entries support status and
+   deadline updates. Mark it applied only after submitting through the employer's
+   process. The unreleased Tracker adds **Save details** for company, role, and
+   notes. [Unreleased changes](../CHANGELOG.md#unreleased)
 
 You should finish with fit feedback, a reviewed draft and PDF, and a tracker
 record you can return to. Model output varies; finishing the checklist matters
@@ -78,7 +79,9 @@ more than matching a particular score or generated sentence.
 
 A public job URL starts research, analysis, a draft, and interview preparation.
 Some job sites block fetching. Paste the posting into Job Match and Cover
-Letter if that happens.
+Letter if that happens. The unreleased import fix handles public postings
+with descriptions stored only in structured JSON-LD.
+[Unreleased changes](../CHANGELOG.md#unreleased)
 
 Select a résumé, enter a public job URL, and choose **Analyze and save draft**.
 Check the posting the app read and
