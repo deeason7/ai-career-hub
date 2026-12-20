@@ -49,5 +49,12 @@ jobs:
           "${stack[@]}" up --detach --build api
           timeout 180s python .github/scripts/readiness.py --api-base http://127.0.0.1:8000 \
             --require-redis --attempts 12 --retry-delay 5 --request-timeout 8
-          timeout 600s python .github/scripts/live_smoke.py \
-            --base-url http://127.0.0.1:8000 --check-demo
+          # Space out staging samples to reduce bursts against per-minute limits.
+          result=0
+          timeout 600s python -u .github/scripts/live_smoke.py \
+            --base-url http://127.0.0.1:8000 --check-demo --demo-pause 60 || result=$?
+          if (( result != 0 )); then
+            "${stack[@]}" logs --no-color --no-log-prefix --tail 150 api 2>/dev/null \
+              | python .github/scripts/smoke_diagnostics.py || echo "API evidence unavailable"
+          fi
+          exit "$result"
