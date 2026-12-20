@@ -188,7 +188,8 @@ and reconciliation of older placeholder rows remain follow-up work.
 ### Health & meta
 
 #### `GET /`
-Service metadata. **No auth.**
+Service metadata. **No auth.** The same JSON is available at `GET /api/v1/meta`.
+Use the versioned route for clients that need service metadata independently of the homepage.
 
 ```json
 { "service": "AI Career Hub", "version": "4.6.0", "status": "healthy", "docs": "/docs" }
@@ -199,6 +200,8 @@ Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 
 #### `GET /health/warm`
 
+The response includes the running API `version` alongside the dependency checks.
+Monitoring falls back to the root JSON only for older builds with no version field.
 The response includes `web_proxy`: `ok` when a valid signed client proof
 was verified, otherwise `unverified`. This signal is required by the Vercel
 production readiness gate; it does not replace authentication or datastore checks.
