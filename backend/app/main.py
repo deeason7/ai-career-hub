@@ -247,6 +247,7 @@ async def add_security_headers(request: Request, call_next) -> Response:
     return response
 
 
+@app.get(f"{settings.API_V1_STR}/meta", tags=["Health"])
 @app.get("/", tags=["Health"])
 async def root():
     return {
@@ -321,6 +322,7 @@ async def health_warm(request: Request):
 
     body = {
         "api": "ok",
+        "version": settings.VERSION,
         "db": db_state,
         "redis": redis_state,
         "vector": vector_state,

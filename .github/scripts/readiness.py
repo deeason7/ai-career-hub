@@ -196,7 +196,11 @@ def probe(
                     allow_missing_semantic and isinstance(body, dict) and "semantic" not in body
                 )
                 if legacy_missing or expected_version or report_version:
-                    metadata = json.loads(read(base))
+                    # Older API-only builds expose the version at the root. Keep the
+                    # release and dependency checks on one response when possible.
+                    metadata = body
+                    if isinstance(body, dict) and "version" not in body:
+                        metadata = json.loads(read(base))
                     version = metadata.get("version") if isinstance(metadata, dict) else None
                     if isinstance(version, str) and re.fullmatch(
                         r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", version
