@@ -12,7 +12,7 @@ The latest release and current `main` branch are maintained. Older releases are 
 
 | Area | Current behavior |
 |---|---|
-| Account credentials | Passwords are bcrypt hashes. Registration requires at least 12 characters, a digit, and an uppercase character or symbol; the password cannot equal the account email. JWT signing keys must be at least 32 characters. |
+| Account credentials | Passwords are bcrypt hashes. Registration requires at least 12 characters, at most 72 UTF-8 bytes, a digit and an uppercase letter or symbol. The password cannot equal the account email. Login preserves bcrypt's historical 72-byte comparison for existing credentials. JWT signing keys must be at least 32 characters. |
 | API authentication | HS256 access JWTs expire after 60 minutes by default. Refresh JWTs expire after seven days. Authentication checks token type, expiry, subject and token ID. |
 | Refresh and logout | Refresh rotates both tokens and records revocation in Redis. Logout attempts to revoke the supplied refresh and access tokens. The frontend preserves the rotated refresh token for the next refresh. |
 | Account isolation | Protected resource routes check the authenticated owner. Chroma uses per-user collections; Qdrant queries use a mandatory user filter in a shared collection. |

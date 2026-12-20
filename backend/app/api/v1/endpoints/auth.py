@@ -10,6 +10,7 @@ from app.core.config import settings
 from app.core.db import get_async_session
 from app.core.limiter import rate_limit
 from app.core.security import (
+    BCRYPT_MAX_BYTES,
     REFRESH_TOKEN_EXPIRE_DAYS,
     consume_refresh_token,
     create_access_token,
@@ -49,6 +50,11 @@ async def register(
     session: Annotated[AsyncSession, Depends(get_async_session)],
 ):
     """Register a new user account. Rate limited: 3 requests/min per IP."""
+    if len(user_in.password.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Choose a password of at most {BCRYPT_MAX_BYTES} UTF-8 bytes.",
+        )
     result = await session.exec(select(User).where(User.email == user_in.email))
     if result.first():
         raise HTTPException(

@@ -54,7 +54,7 @@ export default function RegistrationForm({ onCancel, onRegistered }: {
       <label>Name <input name="full_name" autoComplete="name" maxLength={255} /></label>
       <label>Email <input name="email" type="email" autoComplete="username" maxLength={255} required /></label>
       <label>Password <input name="password" type="password" autoComplete="new-password" minLength={12} aria-describedby="password-help" required /></label>
-      <p id="password-help">Use at least 12 characters, including a digit and an uppercase letter or symbol.</p>
+      <p id="password-help">Use at least 12 characters, including a digit and an uppercase letter or symbol. The limit is 72 UTF-8 bytes. Some characters use more than one byte.</p>
       {error && <p role="alert" className="error">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? "Creating account…" : "Create account"}</button>
       <button className="secondary" type="button" onClick={onCancel} disabled={busy}>Back to sign in</button>

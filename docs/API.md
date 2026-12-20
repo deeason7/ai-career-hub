@@ -230,7 +230,8 @@ Create a user account. **No auth.** · Rate limit: 3/min
 ```json
 { "email": "you@example.com", "password": "Example-only-123!", "full_name": "Jane Doe" }
 ```
-Password policy: ≥ 12 chars, must include a digit and an uppercase letter or symbol.
+Use at least 12 characters and at most 72 UTF-8 bytes, including a digit and an
+uppercase letter or symbol. Registration returns `422` for an overlong password.
 
 **Returns** `201` · `UserRead` (`id`, `email`, `full_name`, `is_active`).
 
