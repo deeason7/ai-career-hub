@@ -11,7 +11,7 @@
 -r requirements.txt
 
 # --- Testing ---
-pytest==9.1.0
+pytest==9.2.0
 pytest-asyncio==1.4.0
 
 # --- Linting & Type Checking ---
