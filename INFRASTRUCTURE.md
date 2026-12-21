@@ -1,6 +1,6 @@
 # Infrastructure reference
 
-> Last updated: 2026-12-14 | Platform version: v4.6.0 | AWS reference region: `us-east-1`
+> Last updated: 2026-12-21 | Platform version: v4.7.0 | AWS reference region: `us-east-1`
 
 The demo runs on managed hosting. AWS is a retained deployment option whose
 compute/database stack was deprovisioned in July 2026. This inventory describes

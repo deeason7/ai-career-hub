@@ -4,8 +4,10 @@
 
 The public demo runs on **Streamlit Community Cloud + Hugging Face Spaces**, with
 Neon PostgreSQL, Upstash Redis and Qdrant Cloud. AWS is a standby reference.
-The December 14, 2026 deployment of v4.6.0 from `2a666a3` verified the serving
-backend tree, Streamlit runtime, and the public guest Job Match.
+For the [latest main deployment](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml?query=branch%3Amain+event%3Apush),
+check the backend tree and dependencies, the Streamlit runtime and the
+public guest browser result separately. Release tags identify source code.
+The deployment jobs verify the serving build.
 [Deployment evidence](docs/PROJECT_STATUS.md)
 
 ## Active topology

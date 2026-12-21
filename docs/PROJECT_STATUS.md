@@ -2,11 +2,29 @@
 
 [Documentation](README.md) / Status · [Try the sample journey](DEMO.md)
 
-The public Streamlit app runs **v4.6.0**. Choose **Request demo** to complete
-Job Match with fictional data.
-[Release](https://github.com/deeason7/ai-career-hub/releases/tag/v4.6.0)
+Choose **Request demo** in the [Streamlit app](https://deeason-career.streamlit.app)
+to try Job Match with fictional data. If the host shows a sleep page, use its
+wake control. See the [latest release](https://github.com/deeason7/ai-career-hub/releases/latest)
+for source changes and the [main deployment runs](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml?query=branch%3Amain+event%3Apush)
+for the backend, Streamlit runtime and public browser results.
 
 ## Current checkpoint
+
+The [combined Tracker, availability and authentication checks](https://github.com/deeason7/ai-career-hub/actions/runs/50674659316)
+exercised desktop and mobile guest matching and a signed-in session against
+disposable services. The signed-in test reopens the application in a fresh
+session and checks the saved details. Browser CI uses fixed model responses.
+
+The [December 20 staging run](https://github.com/deeason7/ai-career-hub/actions/runs/50638054746)
+generated a cover letter but could not verify its review scores. It stopped
+before the guest checks. The later diagnostics distinguish generation and
+review failures. Real-model verification remains open.
+
+During the [December 14–20 observation window](KEEPALIVE.md#december-1420-2026-observations),
+the API responded successfully even when Streamlit showed a sleep screen.
+Recovery after prolonged inactivity can still require a manual wake.
+
+## December 14 production checkpoint
 
 PR #240 released `2a666a3` from `main` on December 14, 2026. The deployment
 verified backend tree `a62545f25955abecd03a749931a70253ec85cd47`, the database
@@ -16,11 +34,6 @@ production Chromium job opened **Request demo** in a fresh browser and
 completed live Job Match on its first attempt after that wake.
 [Production Pipeline](https://github.com/deeason7/ai-career-hub/actions/runs/49318554252) ·
 [Public browser check](https://github.com/deeason7/ai-career-hub/actions/runs/49318554252/job/151760606439)
-
-The signed-in browser journey passed against disposable services with fixed
-model replies. The hosted signed-in walkthrough, real-model smoke on staging,
-and one week of scheduled first visits and recoveries are pending. Vercel
-promotion stays on hold. [Availability checks](KEEPALIVE.md)
 
 ## Earlier checkpoints
 
@@ -69,8 +82,8 @@ its own changelog entry and version markers.
 
 | Surface | Current evidence | What a visitor can use |
 |---|---|---|
-| [Streamlit](https://deeason-career.streamlit.app) | Public runtime and guest Job Match passed after waking the app for the v4.6.0 rollout | Guest demo and signed-in workspace. Use the wake control if prompted. |
-| Hugging Face API | December 14 checks verified the v4.6.0 backend tree, schema, and dependencies | Backend health and application services |
+| [Streamlit](https://deeason-career.streamlit.app) | Four scheduled visits completed guest Job Match on December 20 after a manual wake | Guest demo and signed-in workspace. Use the wake control if prompted. |
+| Hugging Face API | All 18 API jobs in the December 14–20 observation window passed | Backend health and application services |
 | Protected Vercel preview | Work is paused. Anonymous root requests redirect to Vercel sign-in. | Readiness diagnostics |
 | Public Vercel alias | December 4 root GET still returned HTML titled `expo-app` | Old build, not the advertised Career Hub demo |
 
@@ -234,8 +247,8 @@ with any reported measurement.
 
 ## What the evidence does not yet cover
 
-- The full hosted signed-in Streamlit walkthrough and one week of public
-  availability measurements for v4.6.0.
+- The full hosted signed-in Streamlit walkthrough and an unattended return
+  from a confirmed sleep state.
 - Preparation time saved, reduced review effort, user adoption, conversion, or hiring outcomes.
 - Human calibration of the cover-letter judge and claim-level groundedness.
 - The structure-scoring channel across varied résumé layouts; the current corpus
@@ -246,7 +259,7 @@ with any reported measurement.
   old-text placeholders.
 - Hosted verification of the new Tracker details editor and Quick Apply import
   for postings that supply descriptions only in structured JSON-LD.
-  [Unreleased changes](../CHANGELOG.md#unreleased)
+  [Walkthrough](DEMO.md)
 
 The next product work should close these workflow and measurement gaps. The
 [product measurement plan](PRODUCT.md#measuring-user-value) defines how to collect
