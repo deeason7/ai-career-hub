@@ -29,6 +29,26 @@ same check manually. Keep the cleanup option off for this dispatch. Daily
 lifecycle cleanup has its own job. Review one week of first visits and recovery
 results before describing availability.
 
+### December 14–20, 2026 observations
+
+From December 14 at 15:12 UTC through the end of December 20 UTC, the
+[scheduled workflow history](https://github.com/deeason7/ai-career-hub/actions/workflows/keepwarm.yml?query=event%3Aschedule)
+showed 18 first browser visits across 38 scheduled four-hour slots. Five
+completed guest matching and 13 reached the sleep screen. The API check
+passed alongside all 18. Seven cleanup-only runs are counted separately.
+The longest gap between browser workflow starts was 22 h 37 min 49 s.
+These samples leave gaps in coverage and cannot establish continuous uptime.
+
+After a manual wake, four checks on December 20 completed guest matching.
+Recovery from unattended sleep still needs a separate test.
+
+| First visit (UTC) | Time through scoring |
+|---|---:|
+| [05:05](https://github.com/deeason7/ai-career-hub/actions/runs/50584106953) | 14.3 s |
+| [14:35](https://github.com/deeason7/ai-career-hub/actions/runs/50638227653) | 7.5 s |
+| [20:06](https://github.com/deeason7/ai-career-hub/actions/runs/50673635654) | 8.3 s |
+| [23:35](https://github.com/deeason7/ai-career-hub/actions/runs/50695588381) | 9.7 s |
+
 ### December 19, 2026 incident
 
 The [23:04 UTC scheduled visit](https://github.com/deeason7/ai-career-hub/actions/runs/50551438646)

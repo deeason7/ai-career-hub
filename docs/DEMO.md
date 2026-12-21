@@ -63,13 +63,11 @@ only to explore the app; do not copy their claims into your own application.
    Cover Letter, choose **Download PDF**, then **Save PDF**. Export uses the active
    letter, so check its text before downloading. If generation or refinement fails,
    inspect the saved result before resubmitting; an API restart can interrupt work.
-6. **Open Tracker and confirm the application entry.** Saved-letter generation
-   attempts to create a wishlist item. Check its company and role, set an optional
-   deadline, and save changes. If no item was created, use **Add New Application**;
-   this form also accepts notes. In v4.6.0, existing entries support status and
-   deadline updates. Mark it applied only after submitting through the employer's
-   process. The unreleased Tracker adds **Save details** for company, role, and
-   notes. [Unreleased changes](../CHANGELOG.md#unreleased)
+6. **Open Tracker and confirm the application entry.** Look for the wishlist
+   item created with the saved letter. If it is missing, use **Add New Application**.
+   Expand the entry, correct the company and role, add notes and choose **Save
+   details**. Reopen it to check the saved text. Set a deadline separately and
+   mark the application as applied only after submitting it to the employer.
 
 You should finish with fit feedback, a reviewed draft and PDF, and a tracker
 record you can return to. Model output varies; finishing the checklist matters
@@ -78,10 +76,9 @@ more than matching a particular score or generated sentence.
 ## Explore Quick Apply separately
 
 A public job URL starts research, analysis, a draft, and interview preparation.
-Some job sites block fetching. Paste the posting into Job Match and Cover
-Letter if that happens. The unreleased import fix handles public postings
-with descriptions stored only in structured JSON-LD.
-[Unreleased changes](../CHANGELOG.md#unreleased)
+Quick Apply can also read a description stored in the posting's structured
+JSON-LD data. If the site blocks access or the extracted text is incomplete,
+paste the posting into Job Match and Cover Letter.
 
 Select a résumé, enter a public job URL, and choose **Analyze and save draft**.
 Check the posting the app read and

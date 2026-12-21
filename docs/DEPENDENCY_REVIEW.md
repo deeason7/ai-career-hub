@@ -1,5 +1,22 @@
 # Dependency review
 
+## December 20, 2026
+
+- [bcrypt 5.1.0](https://github.com/deeason7/ai-career-hub/pull/228) enforces
+  the [72-byte input limit](https://pypi.org/project/bcrypt/5.0.0/). Registration
+  checks UTF-8 length before hashing. Sign-in preserves the comparison used
+  for existing accounts. Tests cover the byte boundary and older credentials.
+- [langchain-ollama 1.2.0](https://github.com/deeason7/ai-career-hub/pull/229)
+  runs with the pinned LangChain Core 1.4.8. Local adapter tests used simulated
+  HTTP responses for text generation and embeddings. Model quality and a
+  running local Ollama server are outside those checks.
+- The Redis client stays at 7.4.1. [PR #230](https://github.com/deeason7/ai-career-hub/pull/230)
+  requests Redis 8.2.1, outside the supported range of the published
+  [limits 5.8.0 Redis extra](https://pypi.org/pypi/limits/5.8.0/json).
+  Recheck the published constraint and hosted image before upgrading.
+
+## Earlier deployment checks
+
 The December 13, 2026 deployment built the hosted Qdrant image from `c5ade8a`.
 Its installed Python packages passed `pip-audit` without advisory exclusions,
 and the bundled model passed offline evaluation. The image excludes Chroma
