@@ -6,6 +6,7 @@ Run with: pytest tests/test_api.py -v
 Start services first: docker compose up db -d
 """
 
+import bcrypt
 import pytest
 from httpx import AsyncClient
 
@@ -26,6 +27,48 @@ async def test_register_new_user(client: AsyncClient):
     data = response.json()
     assert data["email"] == "test@example.com"
     assert "id" in data
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("unit,count", [("x", 70), ("é", 35)])
+async def test_registration_checks_utf8_bytes(client: AsyncClient, unit: str, count: int):
+    email = f"boundary-{count}@example.com"
+    password = "A1" + unit * count
+    assert len(password.encode()) == 72
+    rejected = await client.post(
+        "/api/v1/auth/register", json={"email": email, "password": password + "x"}
+    )
+    assert rejected.status_code == 422
+    assert "72 UTF-8 bytes" in rejected.json()["detail"]
+    assert password not in rejected.text
+
+    registered = await client.post(
+        "/api/v1/auth/register", json={"email": email, "password": password}
+    )
+    assert registered.status_code == 201
+    login = await client.post("/api/v1/auth/login", data={"username": email, "password": password})
+    assert login.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_login_with_legacy_long_password(client: AsyncClient, monkeypatch):
+    # Simulate a bcrypt 4 account whose stored input ended partway through "é".
+    password = "A1" + "x" * 69 + "é"
+    legacy = bcrypt.hashpw(password.encode()[:72], bcrypt.gensalt()).decode()
+    email = "legacy-long@example.com"
+    with monkeypatch.context() as patch:
+        patch.setattr("app.api.v1.endpoints.auth.get_password_hash", lambda _: legacy)
+        created = await client.post(
+            "/api/v1/auth/register", json={"email": email, "password": "InitialTest1!"}
+        )
+    assert created.status_code == 201
+    login = await client.post("/api/v1/auth/login", data={"username": email, "password": password})
+    assert login.status_code == 200
+    assert "access_token" in login.json()
+    denied = await client.post(
+        "/api/v1/auth/login", data={"username": email, "password": "B" + password[1:]}
+    )
+    assert denied.status_code == 401
 
 
 @pytest.mark.asyncio

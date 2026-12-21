@@ -37,9 +37,8 @@ https://deeason-careerhub.hf.space/api/v1   # live (free-tier deployment)
 http://localhost:8000/api/v1                # local Docker
 ```
 
-Health and service-metadata endpoints (`GET /`, `GET /health`, and
-`GET /health/warm`) live at the root, **outside** the `/api/v1` prefix, so that
-load balancers and uptime checks do not depend on the API version.
+Health probes use `GET /health` and `GET /health/warm` outside the versioned
+prefix. Service metadata is available at both `GET /` and `GET /api/v1/meta`.
 
 The API is versioned in the URL path. Breaking changes are introduced under a new
 prefix (`/api/v2`) rather than mutating `/api/v1`.
@@ -188,10 +187,12 @@ and reconciliation of older placeholder rows remain follow-up work.
 ### Health & meta
 
 #### `GET /`
-Service metadata. **No auth.**
+Service metadata. **No auth.** The same JSON is available at `GET /api/v1/meta`.
+Use the versioned route for clients that need service metadata independently of the homepage.
+The example shows a development server. In production, `docs` is `null`.
 
 ```json
-{ "service": "AI Career Hub", "version": "4.6.0", "status": "healthy", "docs": "/docs" }
+{ "service": "AI Career Hub", "version": "4.7.0", "status": "healthy", "docs": "/docs" }
 ```
 
 #### `GET /health`
@@ -199,6 +200,8 @@ Liveness probe. **No auth.** Returns `{ "status": "ok" }`.
 
 #### `GET /health/warm`
 
+The response includes the running API `version` alongside the dependency checks.
+Monitoring falls back to the root JSON only for older builds with no version field.
 The response includes `web_proxy`: `ok` when a valid signed client proof
 was verified, otherwise `unverified`. This signal is required by the Vercel
 production readiness gate; it does not replace authentication or datastore checks.
@@ -208,8 +211,10 @@ local builds and routine monitoring.
 
 Deep warm-up probe. **No auth.** · Rate limit: 30/min. Checks PostgreSQL, Redis (`PING`), the configured vector store, and the shared sentence-transformers encoder. PostgreSQL readiness requires the running build's exact Alembic heads in production and a `SELECT 1` in development. The semantic check performs inference and validates its 384-dimensional output. Blocking vector/model work runs outside the request event loop. The response is `200` with a status for each dependency, so monitors must inspect the body.
 
+The following excerpt shows the dependency fields for a healthy request.
+
 ```json
-{ "api": "ok", "db": { "status": "ok", "detail": null }, "redis": { "status": "ok", "detail": null }, "vector": { "backend": "qdrant", "status": "ok", "detail": null }, "semantic": { "status": "ok", "model": "all-MiniLM-L6-v2", "detail": null }, "ts": 1751457600 }
+{ "api": "ok", "db": { "status": "ok", "detail": null }, "redis": { "status": "ok", "detail": null }, "vector": { "backend": "qdrant", "status": "ok", "detail": null }, "semantic": { "status": "ok", "model": "all-MiniLM-L6-v2", "detail": null }, "web_proxy": "unverified", "ts": 1751457600 }
 ```
 
 `db.status`, `vector.status`, and `semantic.status` are `ok` | `down`. Redis also permits `disabled` when unconfigured. Failure details contain sanitized error codes or exception class names. `SchemaRevisionMismatch` indicates the database has to reach the build's migration heads before it is ready. The December 4 deployment includes `semantic`. Earlier builds also labeled v4.4.3 omitted it, leaving semantic readiness unverified.
@@ -227,7 +232,8 @@ Create a user account. **No auth.** · Rate limit: 3/min
 ```json
 { "email": "you@example.com", "password": "Example-only-123!", "full_name": "Jane Doe" }
 ```
-Password policy: ≥ 12 chars, must include a digit and an uppercase letter or symbol.
+Use at least 12 characters and at most 72 UTF-8 bytes, including a digit and an
+uppercase letter or symbol. Registration returns `422` for an overlong password.
 
 **Returns** `201` · `UserRead` (`id`, `email`, `full_name`, `is_active`).
 

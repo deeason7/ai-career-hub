@@ -44,6 +44,23 @@ async function waitForView(page, expected, timeoutMs) {
   return {};
 }
 
+export function observeTransport(page, origin) {
+  // A browser-level socket event alone does not prove the app sent any data.
+  const state = { socket: "not-observed" };
+  page.on("websocket", (socket) => {
+    const target = new URL(socket.url());
+    if (!["ws:", "wss:"].includes(target.protocol)) return;
+    target.protocol = target.protocol === "wss:" ? "https:" : "http:";
+    if (target.origin !== origin || !target.pathname.endsWith("/_stcore/stream")) return;
+    if (state.socket === "not-observed") state.socket = "opened";
+    socket.once("framereceived", () => { state.socket = "received"; });
+    socket.once("socketerror", () => {
+      if (state.socket !== "received") state.socket = "error";
+    });
+  });
+  return state;
+}
+
 export async function probeBrowser(browser, url, {
   requireDemo = false,
   mobile = false,
@@ -51,7 +68,13 @@ export async function probeBrowser(browser, url, {
 } = {}) {
   const start = performance.now();
   const remaining = () => Math.max(1, Math.ceil(start + timeoutMs - performance.now()));
-  const result = (status) => ({ status, elapsedMs: Math.round(performance.now() - start) });
+  const origin = new URL(url).origin;
+  let transport, controlsMs, httpStatus, redirected = false;
+  const result = (status) => ({
+    status: redirected ? "unexpected-origin" : status,
+    elapsedMs: Math.round(performance.now() - start),
+    controlsMs, httpStatus, socket: transport?.socket ?? "not-observed",
+  });
   const viewport = mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 };
   const context = await browser.newContext({
     viewport,
@@ -60,10 +83,18 @@ export async function probeBrowser(browser, url, {
   let failure = "navigation-failed";
   try {
     const page = await context.newPage();
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame() && /^https?:/.test(frame.url())) {
+        redirected = new URL(frame.url()).origin !== origin;
+      }
+    });
+    transport = observeTransport(page, origin);
     const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: remaining() });
+    httpStatus = response?.status();
     if (!response?.ok()) {
       return result("navigation-failed");
     }
+    if (redirected) return result("unexpected-origin");
     const landing = await waitForView(page, [["login", login]], remaining());
     if (landing.status !== "login") {
       return result(landing.status ?? "landing-missing");
@@ -82,14 +113,18 @@ export async function probeBrowser(browser, url, {
       const skip = landing.frame.getByText("✕ Skip to sign in", { exact: true });
       if (await skip.isVisible()) await skip.click({ timeout: remaining() });
       await login(landing.frame).click({ trial: true, timeout: remaining() });
+      controlsMs = Math.round(performance.now() - start);
       return result("landing-ready");
     }
 
+    if (redirected) return result("unexpected-origin");
     failure = "demo-entry-failed";
     const entryBox = await demoButton.boundingBox({ timeout: remaining() });
     if (!entryBox || entryBox.y < 0 || entryBox.y + entryBox.height > viewport.height) {
       return result("demo-entry-outside-first-screen");
     }
+    await demoButton.click({ trial: true, timeout: remaining() });
+    controlsMs = Math.round(performance.now() - start);
     await demoButton.click({ timeout: remaining() });
     const guest = await waitForView(page, [["guest", sample]], remaining());
     if (guest.status !== "guest") {
@@ -100,6 +135,7 @@ export async function probeBrowser(browser, url, {
     }
     await guest.frame.getByText(/\bMaya Calder\b/).first().waitFor({ timeout: remaining() });
     // Scoring the bundled posting does not invoke generation or write account data.
+    if (redirected) return result("unexpected-origin");
     failure = "demo-match-failed";
     await match(guest.frame).click({ timeout: remaining() });
     const scored = await waitForView(
@@ -119,7 +155,8 @@ function ready({ status }) {
 }
 
 function report(label, check) {
-  const line = `${label}: ${check.status} (${check.elapsedMs} ms)`;
+  const line = `${label}: ${check.status} (${check.elapsedMs} ms)`
+    + ` controls_ms=${check.controlsMs ?? "unknown"} http=${check.httpStatus ?? "unknown"} socket=${check.socket}`;
   console.log(line);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- ${line}\n`);

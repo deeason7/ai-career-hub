@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.7.0] - 2026-12-21
+
+### Added
+- Edit the company, role, and notes on an existing application in Streamlit Tracker.
+- Read service metadata at `/api/v1/meta` and the running version at `/health/warm`.
+
+### Changed
+- Measure time to the first usable demo control separately from live scoring. Report navigation status and Streamlit connection activity.
+- Distinguish cover-letter generation from review failures in the staging smoke test. Report only recognized warning categories.
+- Update langchain-ollama to 1.2.0 and bcrypt to 5.1.0.
+
+### Fixed
+- Import public job postings whose description appears only in structured JSON-LD.
+- Reject new passwords over 72 UTF-8 bytes with a clear message and preserve sign-in for existing accounts after the bcrypt upgrade.
+
 ## [4.6.0] - 2026-12-14
 
 ### Changed

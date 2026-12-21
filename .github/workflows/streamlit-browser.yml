@@ -51,7 +51,7 @@ jobs:
 
       - name: Verify browser result classification
         if: inputs.local_stack
-        run: node --test .github/scripts/tests/test_streamlit_browser.mjs
+        run: node --test .github/scripts/tests/test_browser_signals.mjs .github/scripts/tests/test_streamlit_browser.mjs
 
       - name: Exercise guest and signed-in Streamlit on the migrated stack
         if: inputs.local_stack

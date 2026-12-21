@@ -40,6 +40,9 @@ test("a sleeping hosting page fails without activating its wake button", async (
   }, requests);
   const result = await probeBrowser(fixture, origin, { timeoutMs: 3_000 });
   assert.equal(result.status, "asleep");
+  assert.equal(result.httpStatus, 200);
+  assert.equal(result.controlsMs, undefined);
+  assert.equal(result.socket, "not-observed");
   assert.ok(!requests.includes("/wake"));
 });
 
@@ -68,6 +71,7 @@ test("the public path uses the sample match in an app iframe instead of the mode
   }, requests);
   const result = await probeBrowser(fixture, origin, { timeoutMs: 5_000, requireDemo: true });
   assert.equal(result.status, "demo-ready");
+  assert.ok(result.controlsMs >= 0 && result.controlsMs <= result.elapsedMs);
   assert.ok(requests.includes("/demo"));
   assert.ok(!requests.includes("/footer"));
   assert.ok(requests.includes("/match"));

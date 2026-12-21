@@ -89,12 +89,17 @@ The production backend image sets `ATS_MODEL_PATH=/app/models/all-MiniLM-L6-v2` 
 
 Changing the backend or collection does not migrate existing vectors. PostgreSQL records and vector chunks have separate lifecycles; see the deletion limitations in [Security](../SECURITY.md).
 
-The [Keep Warm workflow](../.github/workflows/keepwarm.yml) configures daily cleanup at 03:00 UTC through `/api/v1/admin/lifecycle/run`, using `ADMIN_SECRET` from the `free-prod` GitHub Environment. The six-hour warm schedule is separate. Monitor cleanup authentication and results; the current cleanup covers relational rows, not vector chunks.
+Keep Warm checks API readiness and the public guest demo at minute 17 every
+four hours in UTC. A separate daily job runs cleanup at 03:00 UTC through
+`/api/v1/admin/lifecycle/run` with `ADMIN_SECRET` from the `free-prod` GitHub
+Environment. Cleanup deletes expired database records and requests vector
+deletion after the commit.
+[Keep Warm workflow](../.github/workflows/keepwarm.yml) · [Data handling](../SECURITY.md#data-handling)
 
 Manual Keep Warm dispatches check readiness without cleanup unless `run-cleanup=true`
 is explicitly selected from `main`. The secret is passed through the cleanup process environment;
 the client rejects redirects and never automatically retries the POST. See the
-[keepalive contract](KEEPALIVE.md) for legacy API compatibility and runtime checks.
+[keepalive contract](KEEPALIVE.md) for runtime checks.
 
 ## Optional workflow orchestration
 

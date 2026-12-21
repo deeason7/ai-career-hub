@@ -4,8 +4,11 @@
 
 The public demo runs on **Streamlit Community Cloud + Hugging Face Spaces**, with
 Neon PostgreSQL, Upstash Redis and Qdrant Cloud. AWS is a standby reference.
-The December 13 deployment from `c5ade8a` verified the serving backend tree and
-Streamlit runtime. It retains v4.4.3. [Deployment evidence](docs/PROJECT_STATUS.md)
+For the [latest main deployment](https://github.com/deeason7/ai-career-hub/actions/workflows/pipeline.yml?query=branch%3Amain+event%3Apush),
+check the backend tree and dependencies, the Streamlit runtime and the
+public guest browser result separately. Release tags identify source code.
+The deployment jobs verify the serving build.
+[Deployment evidence](docs/PROJECT_STATUS.md)
 
 ## Active topology
 
@@ -141,18 +144,18 @@ Older v4.4.3 deployments omitted semantic health. The backend deployed on Decemb
 now reports it and passed inference checks, while retaining that same version number.
 A missing field is missing evidence, not proof the old model is broken.
 
-Scheduled warming still uses `--allow-missing-semantic` for legacy compatibility. This permits
-only an absent semantic field after independently confirming API version **4.4.3**,
-and reports it as unverified. A present failing semantic signal, missing datastore,
-or newer release without semantic health still fails. Release validation remains
-strict and requires semantic health when checking the expected version or source tree.
+Scheduled readiness and release validation require healthy semantic inference.
+For historical v4.4.3 diagnosis, the checker can label an absent semantic field
+as unverified after independently confirming that version. See the
+[keepalive health contract](docs/KEEPALIVE.md#health-contract).
 
 ## Monitoring and document cleanup
 
-[keepwarm.yml](.github/workflows/keepwarm.yml) configures six-hour warming and a
-separate daily **03:00 UTC** cleanup. Cleanup calls
-`POST /api/v1/admin/lifecycle/run` with the `free-prod` admin secret.
-A failed warm job and a failed cleanup job are separate incidents; inspect both.
+Keep Warm checks API readiness and runs the guest Job Match in Chromium at
+minute 17 every four hours in UTC. A separate daily **03:00 UTC** cleanup calls
+`POST /api/v1/admin/lifecycle/run` with the `free-prod` admin secret. Check
+both jobs when reviewing an incident.
+[Keep Warm workflow](.github/workflows/keepwarm.yml) · [Monitoring guide](docs/KEEPALIVE.md)
 
 Manual dispatch is read-only by default. Cleanup runs only from `main`; choose
 `run-cleanup=true` only when document deletion is intended. Cleanup passes the admin secret through an environment variable,
@@ -182,7 +185,24 @@ upload, match, generation/refinement, PDF export and tracker update.
 Live Smoke uses a staging model key and a disposable PostgreSQL, Redis and Qdrant
 stack. It verifies signed-in draft QA and the live public sample model routes, then
 removes the test stack. Configure `GROQ_API_KEY` in the `streamlit-staging` Actions
-environment before dispatching it. The public browser monitor runs separately.
+environment before dispatching it. A Space secret applies only to that Space.
+The public browser monitor runs separately.
+
+The signed-in checks run first. A generated letter can be saved even if the
+reviewer is unavailable. The probe reports that case separately from missing
+or invalid scores. On failure, the workflow looks for a signed-in review
+warning and prints only its category. When a step fails, later samples remain
+untested.
+
+The staging probe waits 60 seconds before each of its three guest samples to
+reduce bursts against per-minute provider limits. This adds up to three minutes
+inside the existing ten-minute probe deadline. The probe never repeats a POST
+after a timeout or redirect. A live letter and its review are separate results. Both a
+passed and a flagged verdict confirm that review ran. A saved fallback or
+missing verdict fails the check. On failure the workflow extracts only known
+error categories from the disposable API log before cleanup. An unknown
+category leaves the provider cause unresolved. Inspect quota and provider
+status before authorizing another model run.
 
 ## AWS standby
 
