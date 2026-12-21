@@ -50,7 +50,9 @@ class User(UserBase, table=True):
 
 
 class UserCreate(UserBase):
-    password: str = Field(min_length=12, description="Minimum 12 characters")
+    password: str = Field(
+        min_length=12, description="At least 12 characters, at most 72 UTF-8 bytes"
+    )
 
     def model_post_init(self, __context) -> None:  # noqa: ANN001
         if not _EMAIL_RE.match(self.email):

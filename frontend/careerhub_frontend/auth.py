@@ -87,7 +87,8 @@ def _account_forms(cookie_manager) -> None:
             r_email = st.text_input("Email")
             r_password = st.text_input("Password", type="password")
             st.caption(
-                "🔒 Min 12 characters · at least 1 digit · at least 1 uppercase letter or symbol"
+                "🔒 Use at least 12 characters, a digit and an uppercase letter or symbol. "
+                "The limit is 72 UTF-8 bytes. Some characters use more than one byte."
             )
             if st.form_submit_button("Create Account", type="primary"):
                 resp = None

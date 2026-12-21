@@ -14,6 +14,7 @@ from app.core.config import settings
 
 ALGORITHM = "HS256"
 REFRESH_TOKEN_EXPIRE_DAYS = 7
+BCRYPT_MAX_BYTES = 72
 
 logger = logging.getLogger(__name__)
 
@@ -25,7 +26,10 @@ def get_password_hash(password: str) -> str:
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Return True if plaintext matches the stored bcrypt hash."""
-    return bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
+    # bcrypt 4 used only the first 72 bytes. Reproduce that behavior on login
+    # for existing accounts, including a UTF-8 character split at the boundary.
+    candidate = plain_password.encode("utf-8")[:BCRYPT_MAX_BYTES]
+    return bcrypt.checkpw(candidate, hashed_password.encode())
 
 
 def create_access_token(subject: Any, expires_delta: timedelta | None = None) -> str:

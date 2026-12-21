@@ -42,7 +42,7 @@ only to explore the app; do not copy their claims into your own application.
 1. **Open the [Streamlit app](https://deeason-career.streamlit.app) and register.**
    If you see a sleep page, use its wake control and wait for the workspace.
    The password needs at least 12 characters, a digit, and an uppercase character
-   or symbol.
+   or symbol. The limit is 72 UTF-8 bytes. Some characters use more than one byte.
 2. **Go to Resumes and upload `backend_python.txt`.** Give it a label, choose
    **Upload & Parse**, and inspect **View Analysis**. Use **Set as Active** if needed
    so this résumé is selected for the workflow. The app accepts PDF, DOCX, or TXT
